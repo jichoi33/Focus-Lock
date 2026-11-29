@@ -18,6 +18,14 @@ final class BlockRules {
                 && (allowlist != selection.contains(id));
     }
 
+    static String hostedApp(String owner, String activity) {
+        if ("com.google.android.googlequicksearchbox".equals(owner)
+                && "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity".equals(activity)) {
+            return "com.google.android.apps.bard";
+        }
+        return null;
+    }
+
     static boolean customTabActivity(String name) {
         return name.endsWith(".CustomTabActivity") || name.endsWith(".CustomTabsActivity")
                 || name.endsWith(".TranslucentCustomTabActivity") || name.endsWith(".ExternalAppBrowserActivity");

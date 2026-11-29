@@ -84,6 +84,8 @@ public final class SoftBlocker extends AccessibilityService {
     private BlockCover cover;
     private String customTabPackage = "";
     private int customTabWindow = -1;
+    private int hostedWindow = -1;
+    private String hostedOwner = "";
     private int coveredWindowId = -1;
     private final BrowserNavigation navigation = new BrowserNavigation();
     private final CoverRelease release = new CoverRelease();
@@ -178,6 +180,7 @@ public final class SoftBlocker extends AccessibilityService {
         boolean inspectBrowsers = session.allowlist ? session.allowBrowserTabs : !session.sites.isEmpty();
         detectedBrowsers = inspectBrowsers ? AppCatalog.browsers(this, session.allowlist) : java.util.Collections.emptySet();
         customTabWindow = -1;
+        hostedWindow = -1;
         navigation.reset();
         EmergencyBreaks breaks = EmergencyBreaks.current(this);
         breakUntil = breaks.until;
@@ -198,6 +201,18 @@ public final class SoftBlocker extends AccessibilityService {
         }
         CharSequence source = event.getPackageName();
         int type = event.getEventType();
+        if (session.allowlist && type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && source != null) {
+            String owner = source.toString();
+            String activity = String.valueOf(event.getClassName());
+            String app = BlockRules.hostedApp(owner, activity);
+            if (app != null && session.apps.contains(app)) {
+                hostedOwner = owner;
+                hostedWindow = event.getWindowId();
+            } else if (owner.equals(hostedOwner) && !activity.startsWith("android.widget.")
+                    && !activity.startsWith("android.view.")) {
+                hostedWindow = -1;
+            }
+        }
         // A custom tab can hide its toolbar on scroll. Its activity still owns the same window.
         if (session.allowlist && session.allowBrowserTabs && source != null
                 && type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
@@ -275,11 +290,13 @@ public final class SoftBlocker extends AccessibilityService {
             }
             String id = packageName.toString();
             int windowId = root.getWindowId();
+            if (windowId != hostedWindow || !id.equals(hostedOwner)) hostedWindow = -1;
             if (windowId != customTabWindow || !id.equals(customTabPackage)) customTabWindow = -1;
             String title = null;
             String reason = "";
             boolean site = false;
             if (BlockRules.appBlocked(id, session.allowlist, session.apps, essentials)
+                    && !(session.allowlist && hostedWindow >= 0 && windowId == hostedWindow && id.equals(hostedOwner))
                     && !(session.allowlist && session.allowBrowserTabs && browser(id) && customTab(root, id))) {
                 title = appBlockTitle(id);
                 if (session.allowlist) reason = "This app is outside your Allowlist.";

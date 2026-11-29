@@ -20,6 +20,10 @@ public final class BlockRulesTest {
         check(!BlockRules.matches("notyoutube.com", target), "suffix requires dot boundary");
         check(!BlockRules.matches("youtube.com.example.com", target), "not substring matching");
         check(!BlockRules.matches("", target), "empty host");
+        String geminiScreen = "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity";
+        equals("com.google.android.apps.bard", BlockRules.hostedApp("com.google.android.googlequicksearchbox", geminiScreen));
+        check(BlockRules.hostedApp("com.google.android.googlequicksearchbox", "SearchActivity") == null, "Google Search follows its own rule");
+        check(BlockRules.hostedApp("com.example.app", geminiScreen) == null, "matching class on another host is insufficient");
         Set<String> selected = Collections.singleton("com.example.study");
         Set<String> essential = Collections.singleton("com.example.home");
         check(!BlockRules.appBlocked("com.example.study", true, selected, essential),
