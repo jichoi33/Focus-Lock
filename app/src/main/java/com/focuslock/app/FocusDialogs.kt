@@ -138,7 +138,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
         "extend" -> {
             var duration by remember { mutableStateOf(DurationInput.of(10)) }
             val sessionId = remember { state.softSessionId }
-            FocusDialog("Extend session", close, onConfirm = { activity.reviewSoftExtension(duration, sessionId) }, confirmLabel = "Review") {
+            FocusDialog("Extend session", close, onConfirm = { activity.reviewSoftExtension(duration, sessionId) }, confirmLabel = "Add time") {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     DurationFields(duration) { duration = it }
                 }
