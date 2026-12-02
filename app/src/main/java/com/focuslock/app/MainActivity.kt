@@ -117,6 +117,7 @@ internal fun repeatingDaysLabel(mask: Int): String = repeatDayPresets[mask]
     ?: focusDays.filterIndexed { index, _ -> mask and (1 shl index) != 0 }.joinToString(", ")
 
 internal fun durationLabel(total: Int): String = when {
+    total == Rule.DAY -> "1 day"
     total > Rule.DAY && total % Rule.DAY == 0 -> "${total / Rule.DAY} days"
     total < 60 -> "${total} min"
     total % 60 == 0 -> "${total / 60} hr"
@@ -172,7 +173,7 @@ class MainActivity : ComponentActivity() {
         private set
     internal var mode by mutableStateOf(FocusMode.Hard)
     internal var quickDuration by mutableStateOf(DurationInput())
-    internal var softDuration by mutableStateOf(DurationInput())
+    internal var softDuration by mutableStateOf(DurationInput.of(Rule.DAY))
     internal var allowlist by mutableStateOf(false)
     internal var allowBrowserTabs by mutableStateOf(false)
     internal var strictSites by mutableStateOf(false)
@@ -218,7 +219,7 @@ class MainActivity : ComponentActivity() {
             } else FocusMode.Hard
         }
         quickDuration = savedInstanceState.readDuration("hard")
-        softDuration = savedInstanceState.readDuration("soft")
+        softDuration = savedInstanceState.readDuration("soft", DurationInput.of(Rule.DAY))
         blockedApps = savedInstanceState?.getStringArrayList("soft_apps")?.toSet() ?: softStore.selectedApps(false)
         allowedApps = savedInstanceState?.getStringArrayList("allowed_apps")?.toSet() ?: softStore.selectedApps(true)
         blockedSites = savedInstanceState?.getStringArrayList("soft_sites")?.toSet() ?: softStore.blockedSites()
@@ -280,8 +281,7 @@ class MainActivity : ComponentActivity() {
         else -> null
     }
 
-    private fun Bundle?.readDuration(prefix: String): DurationInput {
-        val defaults = DurationInput()
+    private fun Bundle?.readDuration(prefix: String, defaults: DurationInput = DurationInput()): DurationInput {
         return DurationInput(
             hours = this?.getString("${prefix}_hours") ?: defaults.hours,
             minutes = this?.getString("${prefix}_minutes") ?: defaults.minutes
@@ -693,10 +693,27 @@ class MainActivity : ComponentActivity() {
         return false
     }
 
-    internal fun extendSoft(duration: DurationInput) {
+    internal fun reviewSoftExtension(duration: DurationInput, sessionId: String) {
         val minutes = duration.total ?: return invalidDuration()
-        if (!softStore.extend(minutes)) notify("The session has already ended.")
+        val session = softStore.read()
+        val clock = SessionClock(this)
         sheet = null
+        if (sessionId != softStore.sessionId() || !session.active(clock.elapsed)) {
+            notify("This Soft Lock session has ended.")
+            return
+        }
+        val newEnd = session.timer.elapsedEnd + minutes * Rule.MINUTE
+        fun deadline(at: SessionClock) = ClockLabels.deadline(
+            at.wall + (newEnd - at.elapsed), at.wall, use24Hour, "Blocking ends"
+        )
+        val reviewed = deadline(clock)
+        val amount = durationLabel(minutes)
+        prompt = Prompt("Extend Soft Lock?", "$reviewed\n\nAdd $amount to this session?", "Add $amount") {
+            if (deadline(SessionClock(this)) != reviewed) reviewSoftExtension(duration, sessionId)
+            else if (!softStore.extend(minutes, sessionId, session.timer.elapsedEnd)) {
+                notify("The session ended or changed. Check the current timer.")
+            }
+        }
     }
 
     internal fun openRuleTightening(sessionId: String) {

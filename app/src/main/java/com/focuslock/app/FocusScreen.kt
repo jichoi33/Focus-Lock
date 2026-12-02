@@ -497,7 +497,7 @@ private fun AllowlistPreview() {
             Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 WorkspaceHeader {}
                 ModeControl(FocusMode.Soft, {})
-                SessionCard(DurationInput(), {}, "Start Soft Lock", {}) {
+                SessionCard(DurationInput.of(Rule.DAY), {}, "Start Soft Lock", {}) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Text("Allowlist", style = MaterialTheme.typography.titleMedium)
                     Caption("Essential apps only")
