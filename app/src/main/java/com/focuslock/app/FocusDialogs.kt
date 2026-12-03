@@ -8,6 +8,7 @@ package com.focuslock.app
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
@@ -770,9 +772,34 @@ private fun DateDialog(date: LocalDate, dismiss: () -> Unit, onDate: (LocalDate)
 
 @Composable
 private fun ScheduleTimeDialog(title: String, initial: Int, use24Hour: Boolean, dismiss: () -> Unit, onTime: (Int) -> Unit) {
-    val picker = rememberTimePickerState(initialHour = initial / 60, initialMinute = initial % 60, is24Hour = use24Hour)
-    FocusDialog(title, dismiss, { onTime(picker.hour * 60 + picker.minute) }) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimeInput(picker) }
+    val initialHour = initial / 60
+    var hour by rememberSaveable(initial, use24Hour) {
+        mutableIntStateOf(if (use24Hour) initialHour else (initialHour + 11) % 12 + 1)
+    }
+    var minute by rememberSaveable(initial) { mutableIntStateOf(initial % 60) }
+    var period by rememberSaveable(initial) { mutableIntStateOf(initialHour / 12) }
+    FocusDialog(title, dismiss, {
+        val hourOfDay = if (use24Hour) hour else hour % 12 + period * 12
+        onTime(hourOfDay * 60 + minute)
+    }) {
+        val rowHeight = with(LocalDensity.current) { (36.sp.toDp() + 12.dp).coerceAtLeast(48.dp) }
+        Row(Modifier.fillMaxWidth()) {
+            for (label in if (use24Hour) listOf("Hours", "Minutes") else listOf("Hours", "Minutes", "AM/PM")) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Caption(label) }
+            }
+        }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Spacer(Modifier.fillMaxWidth().height(rowHeight).background(
+                MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.large))
+            Row(Modifier.fillMaxWidth()) {
+                NumberWheel("Hours", hour, if (use24Hour) 0..23 else 1..12, rowHeight, Modifier.weight(1f),
+                    format = { if (use24Hour) it.toString().padStart(2, '0') else it.toString() }) { hour = it }
+                NumberWheel("Minutes", minute, 0..59, rowHeight, Modifier.weight(1f),
+                    format = { it.toString().padStart(2, '0') }) { minute = it }
+                if (!use24Hour) NumberWheel("AM/PM", period, 0..1, rowHeight, Modifier.weight(1f),
+                    format = { if (it == 0) "AM" else "PM" }) { period = it }
+            }
+        }
     }
 }
 
