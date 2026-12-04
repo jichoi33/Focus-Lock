@@ -169,16 +169,16 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
         val dismiss = activity::dismissScheduleReview
         val active = confirmation.active
         val next = confirmation.next
-        var defer by remember(confirmation) { mutableStateOf(active != null && next != null) }
+        var defer by remember(confirmation) { mutableStateOf(!confirmation.editedWindow && active != null && next != null) }
         val first = if (defer) next else active ?: next
-        FocusDialog("Check your first lock", dismiss, { confirmation.apply(defer) }, "Save schedule") {
+        FocusDialog("Check your first lock", dismiss, { confirmation.apply(defer) }, if (confirmation.editedWindow && active != null) "Save and lock now" else "Save schedule") {
             Column(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = dialogBodyHeight()).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Caption("Check when the lock starts and when you can use your phone again.")
                 if (!confirmation.enabled) {
                     Caption("This schedule stays off until you turn it on.")
                 }
-                if (active != null && next != null) {
+                if (!confirmation.editedWindow && active != null && next != null) {
                     Text("First lock", style = MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(defer, { defer = true }, label = { Text("Next occurrence") })

@@ -66,6 +66,7 @@ internal data class SchedulePreview(val window: Rule.Window, val release: Long) 
 
 internal data class ScheduleConfirmation(
     val continuous: Boolean,
+    val editedWindow: Boolean,
     val enabled: Boolean,
     val active: SchedulePreview?,
     val next: SchedulePreview?,
@@ -826,6 +827,9 @@ class MainActivity : ComponentActivity() {
             scheduleForReview = draft
             return
         }
+        val original = hardStore.rules().firstOrNull { it.id == draft.id }
+        val editedWindow = review && original != null && !draft.sameScheduleWindow(original)
+        if (editedWindow) draft.skippedThrough = 0
         val (current, upcoming) = previewSchedule(draft.copy().apply { enabled = true }, clock)
         val active = current.takeIf { draft.enabled }
         val next = upcoming ?: current.takeUnless { draft.enabled }
@@ -833,7 +837,7 @@ class MainActivity : ComponentActivity() {
         val sameActive = active?.matches(confirmed?.active) ?: (confirmed?.active == null)
         val sameNext = next?.matches(confirmed?.next) ?: (confirmed?.next == null)
         if ((review || active != null || continuous) && !(confirmed != null && sameActive && sameNext)) {
-            val proposal = ScheduleConfirmation(continuous, draft.enabled, active, next) { nextOnly ->
+            val proposal = ScheduleConfirmation(continuous, editedWindow, draft.enabled, active, next) { nextOnly ->
                 val confirmedSelection = scheduleConfirmation
                 scheduleConfirmation = null
                 applySchedule(draft, review, confirmedSelection, nextOnly)
@@ -842,7 +846,7 @@ class MainActivity : ComponentActivity() {
             scheduleConfirmation = proposal
             return
         }
-        if (defer && active != null) {
+        if (defer && !editedWindow && active != null) {
             draft.skippedThrough = maxOf(draft.skippedThrough, active.window.start + 1)
         }
         scheduleConfirmation = null

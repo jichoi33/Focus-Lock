@@ -66,6 +66,12 @@ final class Rule {
         return copy;
     }
 
+    boolean sameScheduleWindow(Rule other) {
+        if (repeats() != other.repeats()) return false;
+        return repeats() ? days == other.days && startMinute == other.startMinute
+                && requestedDuration() == other.requestedDuration() : from == other.from && to == other.to;
+    }
+
     Rule withRepeatTimes(int days, int start, int end) {
         Rule draft = copy();
         if (start != startMinute || end != repeatEndMinute()) draft.durationMinutes = 0;

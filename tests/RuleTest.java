@@ -86,6 +86,13 @@ public final class RuleTest {
         overnight.skippedThrough = current.latestActive().start + 1;
         equal(0, state(overnight, friday + Rule.MINUTE).active.size(), "deferred save leaves Friday inactive");
         equal(1, state(overnight, monday).active.size(), "deferred schedule starts on Monday");
+        Rule edited = overnight.withRepeatTimes(31, 21 * 60, 7 * 60);
+        equal(0, edited.sameScheduleWindow(overnight) ? 1 : 0, "changed start invalidates old deferral");
+        equal(1, overnight.copy().sameScheduleWindow(overnight) ? 1 : 0, "unchanged window retains deferral");
+        edited.skippedThrough = 0;
+        equal(1, state(edited, friday + Rule.MINUTE).active.size(), "edited overnight lock applies this evening");
+        equal(1, state(edited, saturday - Rule.MINUTE).active.size(), "edited lock includes the following morning");
+        equal(0, state(edited, saturday).active.size(), "exact end is outside the edited window");
         equal(0, overnight.repeatsWithoutGap() ? 1 : 0, "weekday schedules have a weekend gap");
         equal(1, overnight.withRepeatTimes(127, 540, 540).repeatsWithoutGap() ? 1 : 0, "equal daily times are continuous");
 
