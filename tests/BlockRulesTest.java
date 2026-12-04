@@ -24,6 +24,17 @@ public final class BlockRulesTest {
         equals("com.google.android.apps.bard", BlockRules.hostedApp("com.google.android.googlequicksearchbox", geminiScreen));
         check(BlockRules.hostedApp("com.google.android.googlequicksearchbox", "SearchActivity") == null, "Google Search follows its own rule");
         check(BlockRules.hostedApp("com.example.app", geminiScreen) == null, "matching class on another host is insufficient");
+        BlockRules.HostedWindow hosted = new BlockRules.HostedWindow();
+        hosted.recognize(5, "google", "gemini");
+        check(!hosted.matches(6, "google"), "other Google window remains blocked");
+        hosted.forget(6);
+        hosted.refresh(true, Set.of("gemini"));
+        check(hosted.matches(5, "google"), "original Gemini window survives temporary window and reload");
+        hosted.forget(5);
+        check(!hosted.matches(5, "google"), "removed window loses recognition");
+        hosted.recognize(5, "google", "gemini");
+        hosted.refresh(true, Set.of());
+        check(!hosted.matches(5, "google"), "tightening revokes recognition");
         Set<String> selected = Collections.singleton("com.example.study");
         Set<String> essential = Collections.singleton("com.example.home");
         check(!BlockRules.appBlocked("com.example.study", true, selected, essential),

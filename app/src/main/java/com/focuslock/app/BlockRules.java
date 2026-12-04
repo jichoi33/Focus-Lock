@@ -26,6 +26,30 @@ final class BlockRules {
         return null;
     }
 
+    static final class HostedWindow {
+        private int id = -1;
+        private String owner = "";
+        private String app = "";
+
+        void recognize(int window, String host, String selectedApp) {
+            id = window;
+            owner = host;
+            app = selectedApp;
+        }
+
+        boolean matches(int window, String host) {
+            return id >= 0 && window == id && owner.equals(host);
+        }
+
+        void forget(int window) {
+            if (window == id) id = -1;
+        }
+
+        void refresh(boolean allowlist, Set<String> selection) {
+            if (!allowlist || !selection.contains(app)) id = -1;
+        }
+    }
+
     static boolean customTabActivity(String name) {
         return name.endsWith(".CustomTabActivity") || name.endsWith(".CustomTabsActivity")
                 || name.endsWith(".TranslucentCustomTabActivity") || name.endsWith(".ExternalAppBrowserActivity");

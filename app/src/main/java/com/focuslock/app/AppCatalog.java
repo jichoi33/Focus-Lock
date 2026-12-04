@@ -55,6 +55,8 @@ final class AppCatalog {
     static void addAllowlistTools(Context context, Set<String> packages) {
         PackageManager pm = context.getPackageManager();
         for (String id : Arrays.asList(
+                "com.samsung.accessibility", "com.samsung.android.setting.multisound",
+                "com.samsung.android.lool", "com.samsung.android.sm", "com.samsung.android.sm_cn",
                 "com.samsung.android.app.smartcapture", "com.samsung.android.clipboarduiservice",
                 "com.samsung.android.app.clipboardedge", "com.samsung.android.biometrics.app.setting",
                 "com.android.intentresolver", "com.google.android.intentresolver")) {
@@ -62,6 +64,13 @@ final class AppCatalog {
         }
         // A picker can also be a full gallery or file manager. Launcher apps remain user choices.
         for (Intent intent : Arrays.asList(new Intent(Intent.ACTION_CHOOSER),
+                new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), new Intent(Settings.ACTION_SOUND_SETTINGS),
+                new Intent(Settings.ACTION_WIFI_SETTINGS), new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+                new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS), new Intent(Settings.ACTION_DISPLAY_SETTINGS),
+                new Intent(Settings.ACTION_SECURITY_SETTINGS),
+                new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER),
+                new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),
+                new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
                 new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
                 new Intent("android.provider.action.PICK_IMAGES").setType("image/*"))) {
             for (ResolveInfo handler : pm.queryIntentActivities(intent,
