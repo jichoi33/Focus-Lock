@@ -55,7 +55,7 @@ Schedules show the time range and start days for each repeating lock. Tap an ina
 
 ### Emergency breaks
 
-Emergency breaks let you pause Soft Lock temporarily while its countdown continues. Configure the duration and number of breaks in Focus Lock settings before starting. During a continuing lock, the break allowance refills every 24 hours from when the lock started. Unused breaks do not carry over. Tap **Emergency break** in the expanded notification to start immediately, or open the app and confirm **Take break**. Blocking resumes automatically at the end of the break.
+Emergency breaks let you pause Soft Lock temporarily while its countdown continues. Configure the duration and number of breaks in Focus Lock settings before starting. Your break allowance refills at midnight in your device’s time zone. Soft Lock sessions on the same day share the allowance. Unused breaks do not carry over. Tap **Emergency break** in the expanded notification to start immediately, or open the app and confirm **Take break**. Blocking resumes automatically at the end of the break.
 
 ### Soft Lock rules
 

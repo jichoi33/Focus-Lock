@@ -12,8 +12,8 @@ android {
         applicationId 'com.focuslock.app.preview18'
         minSdk 26
         targetSdk 35
-        versionCode 66
-        versionName '1.10.28'
+        versionCode 67
+        versionName '1.10.29'
         resourceConfigurations += ['en']
     }
     compileOptions {

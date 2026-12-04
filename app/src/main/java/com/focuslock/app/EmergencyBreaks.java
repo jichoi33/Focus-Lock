@@ -2,14 +2,15 @@ package com.focuslock.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
-/** A Soft Lock quota renews every 24 hours. All callers run on the main thread. */
+/** The Soft Lock quota follows the device’s calendar day. All callers run on the main thread. */
 final class EmergencyBreaks {
-    private static final long DAY_MS = Rule.DAY * Rule.MINUTE;
-
     final int minutes, limit, used;
     final long until, sessionEnd, nextReset;
     final boolean enabled;
@@ -35,54 +36,32 @@ final class EmergencyBreaks {
     }
 
     static EmergencyBreaks current(Context c) {
-        SessionClock clock = new SessionClock(c);
-        return read(c, clock, new SoftStore(c).read());
+        SoftStore.Session soft = new SoftStore(c).read();
+        return read(c, new SessionClock(c), soft);
     }
 
     static EmergencyBreaks read(Context c, SessionClock clock, SoftStore.Session soft) {
         SharedPreferences p = prefs(c);
         Set<String> active = new HashSet<>();
         long end = 0;
-        long start = clock.wall;
         if (!soft.test && soft.active(clock.elapsed)) {
             active.add(new SoftStore(c).sessionId());
-            start = Math.min(start, soft.timer.wallEnd - soft.timer.budget);
             end = Math.max(end, soft.timer.elapsedEnd);
         }
         Set<String> previous = p.getStringSet("sessions", Collections.emptySet());
         boolean continuing = !Collections.disjoint(previous, active);
-        int used = continuing ? p.getInt("used", 0) : 0;
+        LocalDate today = localDay(clock);
+        int used = (int) Math.min(Integer.MAX_VALUE, new FocusHistory(c, true).breaks(today));
         long until = 0;
         SharedPreferences.Editor edit = p.edit();
         boolean changed = !previous.equals(active);
-        long nextReset = Long.MAX_VALUE;
-        if (!active.isEmpty()) {
-            TimedDeadline saved = continuing ? resetTimer(p) : null;
-            long remaining;
-            if (saved == null) {
-                long age = clock.wall - start;
-                if (age >= DAY_MS) used = 0;
-                remaining = DAY_MS - age % DAY_MS;
-            } else {
-                long delta = saved.boot == clock.boot && clock.boot != -1
-                        ? saved.elapsedEnd - clock.elapsed : saved.wallEnd - clock.wall;
-                if (delta <= 0L) {
-                    used = 0;
-                    remaining = DAY_MS + delta % DAY_MS;
-                } else {
-                    remaining = Math.min(DAY_MS, delta);
-                }
-            }
-            nextReset = clock.elapsed + remaining;
-            if (saved == null || saved.boot != clock.boot || saved.elapsedEnd != nextReset) {
-                storeReset(edit, clock.start(remaining));
-                changed = true;
-            }
-        } else if (p.contains("reset_wall")) {
-            edit.remove("reset_wall").remove("reset_elapsed").remove("reset_boot");
+        long nextReset = active.isEmpty() ? Long.MAX_VALUE
+                : clock.elapsed + (ClockLabels.nextMidnight(clock.wall) - clock.wall);
+        if (changed) edit.putStringSet("sessions", active);
+        if (p.contains("reset_wall") || p.contains("used")) {
+            edit.remove("reset_wall").remove("reset_elapsed").remove("reset_boot").remove("used");
             changed = true;
         }
-        if (changed) edit.putStringSet("sessions", active).putInt("used", used);
         if (p.contains("wall")) {
             TimedDeadline timer = new TimedDeadline(p.getInt("boot", -1), p.getLong("elapsed", 0),
                     p.getLong("wall", 0), p.getLong("budget", 0));
@@ -98,27 +77,17 @@ final class EmergencyBreaks {
                 new FocusStore(c).emergencyAllowed());
     }
 
+    private static LocalDate localDay(SessionClock clock) {
+        return Instant.ofEpochMilli(clock.wall).atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
     private static void storeTimer(SharedPreferences.Editor edit, TimedDeadline t) {
         edit.putLong("wall", t.wallEnd).putLong("elapsed", t.elapsedEnd).putInt("boot", t.boot).putLong("budget", t.budget);
-    }
-
-    private static TimedDeadline resetTimer(SharedPreferences p) {
-        return !p.contains("reset_wall") ? null : new TimedDeadline(p.getInt("reset_boot", -1),
-                p.getLong("reset_elapsed", 0), p.getLong("reset_wall", 0), DAY_MS);
-    }
-
-    private static void storeReset(SharedPreferences.Editor edit, TimedDeadline timer) {
-        edit.putInt("reset_boot", timer.boot).putLong("reset_elapsed", timer.elapsedEnd).putLong("reset_wall", timer.wallEnd);
     }
 
     static void rebase(Context c) {
         SharedPreferences p = prefs(c);
         SessionClock clock = new SessionClock(c);
-        TimedDeadline reset = resetTimer(p);
-        if (reset != null && reset.boot == clock.boot) {
-            // Keep elapsed time authoritative when the user changes the wall clock.
-            prefs(c).edit().putLong("reset_wall", clock.wall + reset.elapsedEnd - clock.elapsed).apply();
-        }
         if (!p.contains("wall")) return;
         TimedDeadline saved = new TimedDeadline(p.getInt("boot", -1), p.getLong("elapsed", 0),
                 p.getLong("wall", 0), p.getLong("budget", 0));
@@ -137,14 +106,15 @@ final class EmergencyBreaks {
     }
 
     static boolean begin(Context c) {
-        EmergencyBreaks b = current(c);
+        SoftStore.Session soft = new SoftStore(c).read();
         SessionClock clock = new SessionClock(c);
+        EmergencyBreaks b = read(c, clock, soft);
         if (!b.available(clock.elapsed)) return false;
         long duration = Math.min(b.minutes * Rule.MINUTE, b.sessionEnd - clock.elapsed);
-        SharedPreferences.Editor edit = prefs(c).edit().putInt("used", b.used + 1);
+        new FocusHistory(c, true).breakUsed(localDay(clock));
+        SharedPreferences.Editor edit = prefs(c).edit();
         storeTimer(edit, clock.start(duration));
         edit.apply();
-        new FocusHistory(c, true).breakUsed();
         SoftBlocker.refreshBreak();
         return true;
     }

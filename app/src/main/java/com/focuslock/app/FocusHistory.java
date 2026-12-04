@@ -102,9 +102,9 @@ final class FocusHistory {
         update.putLong(key, prefs.getLong(key, 0L) + value);
     }
 
-    void breakUsed() {
+    void breakUsed(LocalDate date) {
         SharedPreferences.Editor update = prefs.edit();
-        putTotal(update, LocalDate.now(), "breaks", 1L);
+        putTotal(update, date, "breaks", 1L);
         update.apply();
     }
 

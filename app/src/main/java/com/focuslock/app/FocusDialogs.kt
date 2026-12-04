@@ -243,7 +243,7 @@ private fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close: 
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val b = state.breaks
             Text("Soft Lock preferences", style = MaterialTheme.typography.titleMedium)
-            GroupCard { ActionRow("Emergency breaks", if (b.enabled) "${b.minutes} min each, ${b.limit} per 24 hours" else "Off", icon = "Clock") {
+            GroupCard { ActionRow("Emergency breaks", if (b.enabled) "${b.minutes} min each, ${b.limit} per day" else "Off", icon = "Clock") {
                 activity.sheet = "breaks"
             } }
             if (!state.secure || !state.admin || !state.alarms) {
@@ -303,11 +303,11 @@ private fun BreaksDialog(activity: MainActivity, state: FocusSnapshot, close: ()
                 OutlinedTextField(minutes, { if (it.length <= 2 && it.all(Char::isDigit)) minutes = it },
                     label = { Text("Minutes per break") }, enabled = !locked, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(uses, { if (it.length <= 2 && it.all(Char::isDigit)) uses = it },
-                    label = { Text("Breaks per 24 hours") }, enabled = !locked, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.fillMaxWidth())
+                    label = { Text("Breaks per day") }, enabled = !locked, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.fillMaxWidth())
             }
             Caption(if (locked) "Change these limits after your session ends." else "Your session timer keeps running during a break.")
             if (enabled) {
-                Caption("Breaks refill every 24 hours from the start of a continuing lock.")
+                Caption("Breaks refill at midnight in your device’s time zone.")
                 Caption("During Soft Lock, tap Emergency break in Focus Lock or its expanded notification.")
             }
         }

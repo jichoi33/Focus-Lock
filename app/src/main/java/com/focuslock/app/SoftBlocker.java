@@ -93,7 +93,11 @@ public final class SoftBlocker extends AccessibilityService {
     private long breakReset;
     private long noticeMidnight;
     static void refreshDeadlineNotice() {
-        if (connected != null) connected.updateNotice();
+        if (connected != null) {
+            connected.refreshBreakStatus();
+            connected.handler.removeCallbacks(connected.update);
+            connected.checkWindow();
+        }
     }
 
     static void refreshBreak() {
@@ -234,6 +238,14 @@ public final class SoftBlocker extends AccessibilityService {
         handler.postDelayed(update, 30);
     }
 
+    private void refreshBreakStatus() {
+        EmergencyBreaks breaks = EmergencyBreaks.current(this);
+        breakUntil = breaks.until;
+        breakReset = breaks.nextReset;
+        updateNotice();
+        reportChange();
+    }
+
     private void updateNotice() {
         noticeMidnight = ClockLabels.nextMidnight(System.currentTimeMillis());
         LockNotifications.showSoft(this, session, breakUntil);
@@ -252,14 +264,10 @@ public final class SoftBlocker extends AccessibilityService {
                 SessionUninstallPolicy.reconcile(this, new FocusStore(this).state(clock), session, clock);
             }
         }
-        if ((breakUntil > 0 && breakUntil <= now) || (softActive && now >= breakReset)) {
-            EmergencyBreaks breaks = EmergencyBreaks.current(this);
-            breakUntil = breaks.until;
-            breakReset = breaks.nextReset;
-            updateNotice();
-            reportChange();
+        if (softActive && ((breakUntil > 0 && breakUntil <= now)
+                || now >= breakReset || System.currentTimeMillis() >= noticeMidnight)) {
+            refreshBreakStatus();
         }
-        if (softActive && System.currentTimeMillis() >= noticeMidnight) updateNotice();
         boolean paused = !session.test && breakUntil > now;
         boolean realSession = softActive && !session.test;
         history.sample(now, realSession && !paused ? session.timer.elapsedEnd : 0,
