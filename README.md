@@ -43,7 +43,7 @@ On a managed device or work profile, Focus Lock can block its own uninstall duri
 
 1. Choose **Every day**, **Weekdays**, **Weekends**, or **Custom**. For a custom schedule, select the days on which the lock **starts**.
 2. Set the start and end times. Times follow your device’s 12-hour or 24-hour setting.
-3. Tap **Save schedule** to review the first lock and final unlock time, then tap **Save schedule** again to confirm.
+3. Tap **Save**. If the schedule locks your phone immediately, confirm with **Lock now** or select **Cancel** to keep editing.
 
 **Overnight example.** A Monday–Friday schedule from **22:00 to 07:00** includes Friday night through Saturday morning. Matching start and end times create a full-day window. Overlapping or back-to-back locks continue until the first gap.
 
@@ -51,7 +51,7 @@ On a managed device or work profile, Focus Lock can block its own uninstall duri
 
 ### Scheduled locks
 
-Schedules show the time range and start days for each repeating lock. Tap an inactive schedule to edit it, or use its switch to turn it on or off. When an edited time window includes the current time, confirm **Save and lock now** to start immediately. When a new repeating schedule could start immediately, you can start it now or wait for the next occurrence. Daily schedules that run continuously ask for confirmation. Focus Lock schedules a reminder five minutes before a scheduled lock. Android power-saving settings can delay it.
+Schedules show the time range and start days for each repeating lock. Tap an inactive schedule to edit it, or use its switch to turn it on or off. Focus Lock schedules a reminder five minutes before a scheduled lock. Android power-saving settings can delay it.
 
 ### Emergency breaks
 

@@ -34,7 +34,7 @@ internal fun FocusWorkspace(activity: MainActivity) {
     val state = activity.snapshot ?: return
     val completed = activity.completedModes
     val hardActive = state.hard.active.isNotEmpty() && state.admin && state.secure
-    val dialogOpen = activity.sheet != null || activity.schedule != null || activity.prompt != null || activity.scheduleConfirmation != null || activity.hardStartReview != null
+    val dialogOpen = activity.sheet != null || activity.schedule != null || activity.prompt != null || activity.hardStartReview != null
     val showCompletion = completed != 0 && !hardActive && !state.keyguardLocked
     if (showCompletion && !dialogOpen) {
         BackHandler(onBack = activity::dismissCompletion)

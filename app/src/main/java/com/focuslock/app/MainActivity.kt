@@ -58,21 +58,6 @@ internal data class Prompt(
     val cancel: () -> Unit = {}, val durationMinutes: Int? = null, val confirm: () -> Unit
 )
 
-internal data class SchedulePreview(val window: Rule.Window, val release: Long) {
-    fun matches(other: SchedulePreview?) =
-        other != null && window.start == other.window.start && window.end == other.window.end &&
-            release / Rule.MINUTE == other.release / Rule.MINUTE
-}
-
-internal data class ScheduleConfirmation(
-    val continuous: Boolean,
-    val editedWindow: Boolean,
-    val enabled: Boolean,
-    val active: SchedulePreview?,
-    val next: SchedulePreview?,
-    val apply: (Boolean) -> Unit
-)
-
 internal data class HardStartReview(
     val minutes: Int,
     val unlock: String?,
@@ -189,7 +174,6 @@ class MainActivity : ComponentActivity() {
     private var setupPermission: SetupPermission? = null
     private var scheduleForReview: Rule? = null
     internal var hardStartReview by mutableStateOf<HardStartReview?>(null)
-    internal var scheduleConfirmation by mutableStateOf<ScheduleConfirmation?>(null)
     internal var prompt by mutableStateOf<Prompt?>(null)
     internal var schedule by mutableStateOf<Rule?>(null)
     internal var sheet by mutableStateOf<String?>(null)
@@ -355,7 +339,7 @@ class MainActivity : ComponentActivity() {
         refreshHard()
         refreshSoftNotification()
         if (setupPermission != null) resumeSetup()
-        else if (scheduleConfirmation == null && prompt == null) {
+        else if (prompt == null) {
             scheduleForReview?.let { applySchedule(it, review = true) }
         }
     }
@@ -782,7 +766,6 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun dismissScheduleReview() {
-        scheduleConfirmation = null
         scheduleForReview = null
     }
 
@@ -802,22 +785,7 @@ class MainActivity : ComponentActivity() {
         applySchedule(draft, review = true)
     }
 
-    private fun previewSchedule(draft: Rule, clock: SessionClock): Pair<SchedulePreview?, SchedulePreview?> {
-        val zone = ZoneId.systemDefault()
-        val state = Rule.at(listOf(draft), clock.wall, clock.elapsed, clock.boot, zone)
-        val rules = hardStore.rules().filterNot { it.id == draft.id } + draft
-        fun preview(window: Rule.Window?) = window?.let {
-            SchedulePreview(it, Rule.finalRelease(rules, it, clock.wall, clock.elapsed, clock.boot, zone))
-        }
-        return preview(state.latestActive()) to preview(state.nextStart)
-    }
-
-    private fun applySchedule(
-        draft: Rule,
-        review: Boolean = false,
-        confirmed: ScheduleConfirmation? = null,
-        defer: Boolean = false
-    ) {
+    private fun applySchedule(draft: Rule, review: Boolean = false, lockConfirmed: Boolean = false) {
         val clock = SessionClock(this)
         if (!draft.repeats() && draft.to <= clock.wall) {
             dismissScheduleReview()
@@ -830,26 +798,19 @@ class MainActivity : ComponentActivity() {
         val original = hardStore.rules().firstOrNull { it.id == draft.id }
         val editedWindow = review && original != null && !draft.sameScheduleWindow(original)
         if (editedWindow) draft.skippedThrough = 0
-        val (current, upcoming) = previewSchedule(draft.copy().apply { enabled = true }, clock)
-        val active = current.takeIf { draft.enabled }
-        val next = upcoming ?: current.takeUnless { draft.enabled }
-        val continuous = draft.enabled && draft.repeatsWithoutGap()
-        val sameActive = active?.matches(confirmed?.active) ?: (confirmed?.active == null)
-        val sameNext = next?.matches(confirmed?.next) ?: (confirmed?.next == null)
-        if ((review || active != null || continuous) && !(confirmed != null && sameActive && sameNext)) {
-            val proposal = ScheduleConfirmation(continuous, editedWindow, draft.enabled, active, next) { nextOnly ->
-                val confirmedSelection = scheduleConfirmation
-                scheduleConfirmation = null
-                applySchedule(draft, review, confirmedSelection, nextOnly)
-            }
+        val active = Rule.at(listOf(draft), clock.wall, clock.elapsed, clock.boot, ZoneId.systemDefault()).latestActive()
+        if (active != null && !lockConfirmed) {
             scheduleForReview = draft
-            scheduleConfirmation = proposal
+            val warning = if (draft.repeatsWithoutGap()) {
+                "Your phone will lock immediately. This schedule repeats every day without a break."
+            } else {
+                "Saving this schedule will lock your phone immediately."
+            }
+            prompt = Prompt("Lock your phone now?", warning, "Lock now", cancel = ::dismissScheduleReview) {
+                applySchedule(draft, review, lockConfirmed = true)
+            }
             return
         }
-        if (defer && !editedWindow && active != null) {
-            draft.skippedThrough = maxOf(draft.skippedThrough, active.window.start + 1)
-        }
-        scheduleConfirmation = null
         hardStore.put(draft)
         dismissSchedule()
         refreshHard()

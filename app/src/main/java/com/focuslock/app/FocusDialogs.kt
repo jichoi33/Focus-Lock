@@ -165,49 +165,6 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
     activity.schedule?.let { rule ->
         key(rule.id) { ScheduleDialog(activity, rule) }
     }
-    activity.scheduleConfirmation?.let { confirmation ->
-        val dismiss = activity::dismissScheduleReview
-        val active = confirmation.active
-        val next = confirmation.next
-        var defer by remember(confirmation) { mutableStateOf(!confirmation.editedWindow && active != null && next != null) }
-        val first = if (defer) next else active ?: next
-        FocusDialog("Check your first lock", dismiss, { confirmation.apply(defer) }, if (confirmation.editedWindow && active != null) "Save and lock now" else "Save schedule") {
-            Column(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = dialogBodyHeight()).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Caption("Check when the lock starts and when you can use your phone again.")
-                if (!confirmation.enabled) {
-                    Caption("This schedule stays off until you turn it on.")
-                }
-                if (!confirmation.editedWindow && active != null && next != null) {
-                    Text("First lock", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(defer, { defer = true }, label = { Text("Next occurrence") })
-                        FilterChip(!defer, { defer = false }, label = { Text("Start now") })
-                    }
-                }
-                if (confirmation.continuous) {
-                    Text("This schedule runs every day without a planned gap between locks.",
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                }
-                first?.let {
-                    val startsNow = active != null && !defer
-                    val title = when {
-                        startsNow -> "Locks immediately"
-                        !confirmation.enabled -> "Lock window if enabled"
-                        else -> "Next occurrence"
-                    }
-                    SchedulePreviewCard(activity, title, it, startsNow, confirmation.enabled)
-                }
-                if (active != null && !defer && next != null) {
-                    SchedulePreviewCard(activity, "Next occurrence", next)
-                }
-            }
-            if (confirmation.enabled && active != null && !defer) {
-                Text("Saving will lock your phone immediately.", color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-    }
     activity.hardStartReview?.let { review ->
         val dismiss = { activity.hardStartReview = null }
         FocusDialog("Start Hard Lock?", dismiss, {
@@ -587,7 +544,7 @@ private fun ScheduleDialog(activity: MainActivity, rule: Rule) {
     FocusDialog(if (repeating) "Repeating lock" else "One-time lock", close, {
         if (repeating) activity.saveRepeatingSchedule(rule, name, days, startMinute, endMinute)
         else activity.saveOneTimeSchedule(rule, name, firstAt, duration)
-    }, "Save schedule") {
+    }, "Save") {
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = dialogBodyHeight())
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (repeating) {
@@ -624,7 +581,7 @@ private fun ScheduleDialog(activity: MainActivity, rule: Rule) {
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             if (rule.name != null) {
                 TextButton(onClick = { activity.deleteSchedule(rule) }) {
-                    Text("Delete schedule", color = MaterialTheme.colorScheme.error)
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -707,35 +664,6 @@ private fun ScheduleDayPicker(days: Int, onChange: (Int) -> Unit) {
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SchedulePreviewCard(activity: MainActivity, title: String, preview: SchedulePreview,
-                                startsNow: Boolean = false, enabled: Boolean = true) {
-    val start = preview.window.start
-    val end = preview.window.end
-    val startLabel = activity.dateLabel(start)
-    val endLabel = ClockLabels.unlockTime(end, start, activity.use24Hour)
-    val unlockLabel = if (preview.release == 0L) "No unlock in the next 7 days"
-        else activity.dateLabel(preview.release)
-    GroupCard {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Caption(title)
-            val release = when {
-                preview.release == 0L -> unlockLabel
-                enabled -> "Phone unlocks on $unlockLabel"
-                else -> "Would unlock on $unlockLabel"
-            }
-            Text(release,
-                style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-            if (preview.release == end) {
-                Caption("Lock starts ${if (startsNow) "now" else startLabel}")
-            } else {
-                Caption("Schedule runs $startLabel to $endLabel.")
-                Caption("Overlapping locks keep your phone locked past this window.")
             }
         }
     }
