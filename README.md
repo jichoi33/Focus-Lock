@@ -31,7 +31,7 @@
 
 Tap **Edit** next to the timer, then scroll **Hours** and **Minutes** to set a duration. Scroll past **24 hr** to choose **2–7 days** in one-day steps. Each day is 24 hours. You can also tap **15 min**, **30 min**, or **1 hr**.
 
-To update, open the latest signed APK over your existing release. Android uses the app ID and signing certificate to decide whether it can install the update in place. Enable lock screen notifications if you want to see the Hard Lock countdown.
+To update without opening a browser, choose **Settings → Check for updates**, then **Download** and **Install**. Android may ask you to allow installations from Focus Lock. You can also open the latest signed APK over your existing release. Android uses the app ID and signing certificate to decide whether it can install the update in place. Enable lock screen notifications if you want to see the Hard Lock countdown.
 
 ### Updating during a lock
 
@@ -80,7 +80,7 @@ If Android stops a scheduled Hard Lock from starting in the background, tap the 
 
 ## Privacy
 
-Focus Lock stores your settings, selected apps and websites, and focus statistics on your device. It reads visible browser addresses to enforce your rules and does not store or transmit the addresses you visit. The app does not request internet access.
+Focus Lock stores your settings, selected apps and websites, and focus statistics on your device. It reads visible browser addresses to enforce your rules and does not store or transmit the addresses you visit. The app contacts GitHub only when you check for or download an update. It verifies the APK digest, package, version and signing certificate before opening the Android installer.
 
 ## Build from source
 

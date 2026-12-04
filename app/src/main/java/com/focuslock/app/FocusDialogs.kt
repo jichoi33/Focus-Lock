@@ -52,6 +52,7 @@ import java.time.ZoneOffset
 internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
     val close = { activity.sheet = null }
     when (activity.sheet) {
+        "updates" -> UpdateDialog(activity) { activity.sheet = "settings" }
         "settings" -> SettingsDialog(activity, state, close)
         "duration" -> {
             val hard = activity.mode == FocusMode.Hard
@@ -270,6 +271,7 @@ private fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close: 
                 ActionRow("Scheduled lock reminders", "5 minutes before Hard Lock",
                     onClick = activity::openScheduleReminderSettings)
             }
+            GroupCard { ActionRow("Check for updates") { activity.sheet = "updates" } }
             LockNotificationSetup(activity, state)
             if (!state.accessibility) {
                 Text("Soft Lock", style = MaterialTheme.typography.titleMedium)
