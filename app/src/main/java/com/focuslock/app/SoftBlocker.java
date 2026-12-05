@@ -720,15 +720,15 @@ public final class SoftBlocker extends AccessibilityService {
                     == Configuration.UI_MODE_NIGHT_YES;
             setBackgroundColor(dark ? 0xff11141b : 0xfff3f4f8);
             heading.setTextColor(dark ? 0xfff1f4fb : 0xff171b25);
-            deadline.setTextColor(dark ? 0xffb7c8ff : 0xff152f78);
+            deadline.setTextColor(dark ? 0xffa9c7ff : 0xff173f87);
             detail.setTextColor(dark ? 0xffbbc4d5 : 0xff555e70);
             for (Button button : Arrays.asList(stopTest, previous, home)) {
                 boolean emphasized = button == primary;
-                int text = emphasized ? (dark ? 0xff10296d : 0xffffffff) : (dark ? 0xffdee7ff : 0xff152f78);
-                int fill = emphasized ? (dark ? 0xffb7c8ff : 0xff244db5) : (dark ? 0xff293c78 : 0xffdee7ff);
+                int text = emphasized ? (dark ? 0xff102e62 : 0xffffffff) : (dark ? 0xffd5e4ff : 0xff173f87);
+                int fill = emphasized ? (dark ? 0xffa9c7ff : 0xff1659cd) : (dark ? 0xff243a5f : 0xffe9f1ff);
                 GradientDrawable shape = new GradientDrawable();
                 shape.setColor(fill);
-                shape.setCornerRadius(dp(emphasized ? 28 : 20));
+                shape.setCornerRadius(dp(16));
                 button.setTextColor(text);
                 button.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x33ffffff : 0x26000000),
                         shape, null));

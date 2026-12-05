@@ -205,7 +205,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             confirmButton = { TextButton(onClick = { dismiss(); prompt.confirm() }) { Text(prompt.action) } },
             dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } },
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = MaterialTheme.shapes.extraLarge
+            shape = RoundedCornerShape(25.dp)
         )
     }
 }
@@ -221,7 +221,7 @@ internal fun FocusDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
             Surface(Modifier.widthIn(max = 480.dp).fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.extraLarge) {
+                color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(27.dp)) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
