@@ -286,22 +286,15 @@ private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean,
 private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
     val session = state.soft
     if (session.active(SystemClock.elapsedRealtime())) {
-        val summary = when {
-            session.allowlist && session.apps.isEmpty() -> "Essential apps only"
-            session.allowlist -> "Allowlist with " + quantity(session.apps.size, "app")
-            else -> "Blocklist with " + quantity(session.apps.size, "app") + " and " + quantity(session.sites.size, "site")
-        }
         val title = when {
             session.test -> "Soft Lock test"
             state.blockingConnected -> "Blocking active"
             else -> "Blocking paused"
         }
-        val detail = if (state.blockingConnected) summary else "The timer continues while blocking is paused."
         val paused = !session.test && state.breaks.until > SystemClock.elapsedRealtime()
         RunningCard(if (paused) "Break time remaining" else title,
             if (paused) minOf(state.breaks.until, session.timer.elapsedEnd) else session.timer.elapsedEnd,
-            if (paused) breakDetail(session.timer.elapsedEnd, state.breaks.until) else detail,
-            blockingEnds = !paused) {
+            if (paused) breakDetail(session.timer.elapsedEnd, state.breaks.until) else null) {
             when {
                 session.test -> PrimaryButton("End test", SoftBlocker::endTest)
                 !state.blockingConnected -> PrimaryButton("Reconnect", { activity.openSettings(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) })
@@ -310,16 +303,14 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
         }
         if (!session.test) {
             GroupCard {
-                ActionRow("Tighten rules", if (session.allowlist) "Remove allowed apps" else "Add blocked apps or websites") {
+                ActionRow("Tighten rules") {
                     activity.openRuleTightening(state.softSessionId)
                 }
             }
             BreakRow(activity, state)
         }
     } else {
-        val apps = if (activity.allowlist) activity.allowedApps else activity.blockedApps
-        val count = apps.size
-        val empty = !activity.allowlist && count == 0 && activity.blockedSites.isEmpty()
+        val empty = !activity.allowlist && activity.blockedApps.isEmpty() && activity.blockedSites.isEmpty()
         val label = when {
             empty -> "Choose what to block"
             !state.blockingConnected -> "Set up Soft Lock"
@@ -331,19 +322,8 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
             Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Edit Soft Lock rules") { activity.sheet = "rules" }
                 .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val sites = activity.blockedSites.size
-                    val summary = when {
-                        empty -> "Choose apps or websites"
-                        activity.allowlist && count == 0 && activity.allowBrowserTabs -> "Essential apps"
-                        activity.allowlist && count == 0 -> "Essential apps only"
-                        activity.allowlist -> "${quantity(count, "app")} allowed"
-                        count == 0 -> "${quantity(sites, "site")} blocked"
-                        sites == 0 -> "${quantity(count, "app")} blocked"
-                        else -> "${quantity(count, "app")} and ${quantity(sites, "site")} blocked"
-                    }
-                    Text(summary, style = MaterialTheme.typography.titleMedium)
-                }
+                Text(if (activity.allowlist) "Allowlist" else "Blocklist", Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium)
                 Symbol("Chev", tint = MaterialTheme.colorScheme.outline)
             }
         }
@@ -359,7 +339,6 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
     }
 }
 
-private fun quantity(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
 
 @Composable
 internal fun LockNotificationSetup(activity: MainActivity, state: FocusSnapshot) {
@@ -430,8 +409,7 @@ internal fun InsetDivider() = HorizontalDivider(Modifier.padding(horizontal = 16
     color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun RunningCard(title: String, end: Long, detail: String, showCountdown: Boolean = true,
-                        blockingEnds: Boolean = false,
+private fun RunningCard(title: String, end: Long, detail: String?, showCountdown: Boolean = true,
                         actions: @Composable () -> Unit) {
     TimerCard {
         CardHeading("Clock", title)
@@ -448,21 +426,7 @@ private fun RunningCard(title: String, end: Long, detail: String, showCountdown:
                 style = TextStyle(fontSize = 44.sp, lineHeight = 54.sp, fontWeight = FontWeight.Medium,
                     letterSpacing = (-1).sp, fontFeatureSettings = "'tnum'"))
         }
-        if (blockingEnds) {
-            val use24Hour = ClockLabels.is24Hour(androidx.compose.ui.platform.LocalContext.current)
-            val deadline by produceState("", end, use24Hour) {
-                while (true) {
-                    val wallNow = System.currentTimeMillis()
-                    val remaining = (end - SystemClock.elapsedRealtime()).coerceAtLeast(0)
-                    value = ClockLabels.deadline(wallNow + remaining, wallNow, use24Hour, "Blocking ends")
-                    delay(Rule.MINUTE - wallNow % Rule.MINUTE)
-                }
-            }
-            DeadlineText(deadline)
-            Caption(detail)
-        } else {
-            DeadlineText(detail)
-        }
+        detail?.let { DeadlineText(it) }
         Row(verticalAlignment = Alignment.CenterVertically) { actions() }
     }
 }
@@ -500,7 +464,6 @@ private fun AllowlistPreview() {
                 SessionCard(DurationInput.of(Rule.DAY), {}, "Start Soft Lock", {}) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Text("Allowlist", style = MaterialTheme.typography.titleMedium)
-                    Caption("Essential apps only")
                 }
                 TextButton(onClick = {}, modifier = Modifier.fillMaxWidth()) { Text("Test for 1 minute") }
             }
