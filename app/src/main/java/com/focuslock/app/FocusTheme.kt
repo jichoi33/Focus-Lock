@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.focuslock.app
 
 import android.animation.ValueAnimator
@@ -51,12 +53,13 @@ import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.text.TextStyle
 
 private val light = lightColorScheme(
-    primary = Color(0xFF1659CD), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE9F1FF), onPrimaryContainer = Color(0xFF173F87),
+    primary = Color(0xFF244DB5), onPrimary = Color.White,
+    secondary = Color(0xFF436642), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD9EED2), onSecondaryContainer = Color(0xFF183719),
+    primaryContainer = Color(0xFFDEE7FF), onPrimaryContainer = Color(0xFF152F78),
     background = Color(0xFFF3F4F8), onBackground = Color(0xFF171B25),
     surface = Color.White, onSurface = Color(0xFF171B25),
     surfaceVariant = Color(0xFFF1F3F8), onSurfaceVariant = Color(0xFF555E70),
@@ -64,15 +67,28 @@ private val light = lightColorScheme(
     outline = Color(0xFF767F90), outlineVariant = Color(0xFFE1E5EE)
 )
 private val dark = darkColorScheme(
-    primary = Color(0xFFA9C7FF), onPrimary = Color(0xFF102E62),
-    primaryContainer = Color(0xFF243A5F), onPrimaryContainer = Color(0xFFD5E4FF),
+    primary = Color(0xFFB7C8FF), onPrimary = Color(0xFF10296D),
+    secondary = Color(0xFFADD3A5), onSecondary = Color(0xFF193819),
+    secondaryContainer = Color(0xFF2C4A2B), onSecondaryContainer = Color(0xFFD9EED2),
+    primaryContainer = Color(0xFF293C78), onPrimaryContainer = Color(0xFFDEE7FF),
     background = Color(0xFF11141B), onBackground = Color(0xFFF1F4FB),
     surface = Color(0xFF1B202A), onSurface = Color(0xFFF1F4FB),
     surfaceVariant = Color(0xFF242B37), onSurfaceVariant = Color(0xFFBBC4D5),
     surfaceContainer = Color(0xFF202632), surfaceContainerHighest = Color(0xFF2D3644),
     outline = Color(0xFF969EAC), outlineVariant = Color(0xFF343D4F)
 )
+private val focusShapes = Shapes(
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp)
+)
+
 private val focusType = Typography(
+    displayMedium = TextStyle(fontSize = 48.sp, lineHeight = 54.sp, letterSpacing = (-2).sp,
+        fontWeight = FontWeight.Bold, fontFeatureSettings = "'tnum'"),
+    displaySmall = TextStyle(fontSize = 42.sp, lineHeight = 50.sp, letterSpacing = (-1).sp,
+        fontWeight = FontWeight.SemiBold, fontFeatureSettings = "'tnum'"),
     headlineLarge = TextStyle(fontSize = 34.sp, lineHeight = 42.sp, letterSpacing = (-0.9).sp, fontWeight = FontWeight.Bold),
     headlineSmall = TextStyle(fontSize = 24.sp, lineHeight = 32.sp, letterSpacing = (-0.5).sp, fontWeight = FontWeight.SemiBold),
     titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 27.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.SemiBold),
@@ -87,7 +103,7 @@ private val focusType = Typography(
 @Composable
 internal fun FocusTheme(content: @Composable () -> Unit) {
     val colors = if (isSystemInDarkTheme()) dark else light
-    MaterialTheme(colorScheme = colors, typography = focusType) {
+    MaterialExpressiveTheme(colorScheme = colors, typography = focusType, shapes = focusShapes) {
         CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
     }
 }
@@ -121,9 +137,8 @@ internal fun GroupCard(modifier: Modifier = Modifier, content: @Composable Colum
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(23.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant)
+        shape = MaterialTheme.shapes.large,
+        color = colors.surface
     ) { Column(content = content) }
 }
 
@@ -153,12 +168,12 @@ internal fun Modifier.focusRainbow(): Modifier {
 }
 
 @Composable
-internal fun TimerCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun TimerCard(modifier: Modifier = Modifier, soft: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(28.dp)
+    val fill = if (soft) colors.secondaryContainer else colors.primaryContainer
     Column(
         modifier.fillMaxWidth()
-            .background(colors.primaryContainer, shape)
+            .background(fill, MaterialTheme.shapes.extraLarge)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp),
         content = content
@@ -295,7 +310,7 @@ internal fun rainbowButtonColors() = ButtonDefaults.buttonColors(
 @Composable
 internal fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
                           colors: ButtonColors = ButtonDefaults.buttonColors()) {
-    Button(onClick, modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(15.dp), colors = colors) {
+    Button(onClick, modifier = modifier.fillMaxWidth().heightIn(min = 54.dp), shapes = ButtonDefaults.shapes(), colors = colors) {
         Text(label)
     }
 }

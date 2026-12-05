@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.focuslock.app
 
 import android.os.SystemClock
@@ -19,11 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.util.Locale
@@ -96,16 +96,17 @@ private fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifier
                         showHelp: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().background(colors.surfaceContainerHighest, RoundedCornerShape(15.dp))
+        modifier.fillMaxWidth().background(colors.surfaceContainerHighest, MaterialTheme.shapes.extraLarge)
             .padding(4.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         FocusMode.entries.forEach { item ->
             val selected = mode == item
-            val fill by animateColorAsState(if (selected) colors.surface else colors.surfaceContainerHighest,
-                label = "selected mode")
-            Surface(Modifier.weight(1f), color = fill, shape = RoundedCornerShape(12.dp),
-                shadowElevation = if (selected) 1.dp else 0.dp) {
+            val selectedFill = if (item == FocusMode.Hard) colors.primaryContainer else colors.secondaryContainer
+            val selectedText = if (item == FocusMode.Hard) colors.onPrimaryContainer else colors.onSecondaryContainer
+            val fill by animateColorAsState(if (selected) selectedFill else colors.surfaceContainerHighest,
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(), label = "selected mode")
+            Surface(Modifier.weight(1f), color = fill, shape = RoundedCornerShape(50)) {
                 Box(
                     Modifier.selectable(selected = selected, role = Role.Tab, onClick = { onChange(item) })
                         .heightIn(min = 44.dp).padding(vertical = 7.dp, horizontal = 4.dp),
@@ -113,7 +114,7 @@ private fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifier
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(item.label, style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                            color = if (selected) selectedText else colors.onSurfaceVariant)
                         if (showHelp) Text(if (item == FocusMode.Hard) "Lock the whole phone" else "Block apps and sites",
                             style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -221,22 +222,23 @@ private fun ScheduleHeading(onAdd: () -> Unit) {
 
 @Composable
 private fun SessionCard(duration: DurationInput, edit: () -> Unit, label: String, start: () -> Unit,
-                        rules: (@Composable () -> Unit)? = null) {
-    TimerCard {
+                        soft: Boolean = false, rules: (@Composable () -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    TimerCard(soft = soft) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Edit duration", onClick = edit),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Caption("Duration")
                     Text(durationLabel(duration.total ?: 30),
-                        style = TextStyle(fontSize = 48.sp, lineHeight = 54.sp, letterSpacing = (-2).sp,
-                            fontWeight = FontWeight.Medium, fontFeatureSettings = "'tnum'"))
+                        style = MaterialTheme.typography.displayMedium)
                 }
-                Text("Edit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text("Edit", style = MaterialTheme.typography.labelLarge, color = if (soft) colors.onSecondaryContainer else colors.onPrimaryContainer)
             }
             rules?.invoke()
         }
-        PrimaryButton(label, start)
+        PrimaryButton(label, start, colors = if (soft) ButtonDefaults.buttonColors(
+            containerColor = colors.secondary, contentColor = colors.onSecondary) else ButtonDefaults.buttonColors())
     }
 }
 
@@ -294,7 +296,7 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
         val paused = !session.test && state.breaks.until > SystemClock.elapsedRealtime()
         RunningCard(if (paused) "Break time remaining" else title,
             if (paused) minOf(state.breaks.until, session.timer.elapsedEnd) else session.timer.elapsedEnd,
-            if (paused) breakDetail(session.timer.elapsedEnd, state.breaks.until) else null) {
+            if (paused) breakDetail(session.timer.elapsedEnd, state.breaks.until) else null, soft = true) {
             when {
                 session.test -> PrimaryButton("End test", SoftBlocker::endTest)
                 !state.blockingConnected -> PrimaryButton("Reconnect", { activity.openSettings(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) })
@@ -317,7 +319,7 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
             else -> "Start Soft Lock"
         }
         SessionCard(activity.softDuration, { activity.sheet = "duration" }, label,
-            { if (empty) activity.sheet = "rules" else activity.startSoft() }) {
+            { if (empty) activity.sheet = "rules" else activity.startSoft() }, soft = true) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Edit Soft Lock rules") { activity.sheet = "rules" }
                 .heightIn(min = 48.dp),
@@ -409,9 +411,9 @@ internal fun InsetDivider() = HorizontalDivider(Modifier.padding(horizontal = 16
     color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun RunningCard(title: String, end: Long, detail: String?, showCountdown: Boolean = true,
+private fun RunningCard(title: String, end: Long, detail: String?, showCountdown: Boolean = true, soft: Boolean = false,
                         actions: @Composable () -> Unit) {
-    TimerCard {
+    TimerCard(soft = soft) {
         CardHeading("Clock", title)
         if (showCountdown) {
             val time by produceState(initialValue = SystemClock.elapsedRealtime(), end) {
@@ -423,8 +425,7 @@ private fun RunningCard(title: String, end: Long, detail: String?, showCountdown
             }
             val seconds = ((end - time + 999) / 1000).coerceAtLeast(0)
             Text(String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60),
-                style = TextStyle(fontSize = 44.sp, lineHeight = 54.sp, fontWeight = FontWeight.Medium,
-                    letterSpacing = (-1).sp, fontFeatureSettings = "'tnum'"))
+                style = MaterialTheme.typography.displaySmall)
         }
         detail?.let { DeadlineText(it) }
         Row(verticalAlignment = Alignment.CenterVertically) { actions() }
@@ -461,7 +462,7 @@ private fun AllowlistPreview() {
             Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 WorkspaceHeader {}
                 ModeControl(FocusMode.Soft, {})
-                SessionCard(DurationInput.of(Rule.DAY), {}, "Start Soft Lock", {}) {
+                SessionCard(DurationInput.of(Rule.DAY), {}, "Start Soft Lock", {}, soft = true) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Text("Allowlist", style = MaterialTheme.typography.titleMedium)
                 }
