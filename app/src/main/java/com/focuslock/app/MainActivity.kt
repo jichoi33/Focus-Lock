@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
         private set
     internal var completedModes by mutableIntStateOf(0)
         private set
-    internal var mode by mutableStateOf(FocusMode.Hard)
+    internal var mode by mutableStateOf(FocusMode.Soft)
     internal var quickDuration by mutableStateOf(DurationInput())
     internal var softDuration by mutableStateOf(DurationInput.of(Rule.DAY))
     internal var allowlist by mutableStateOf(false)
@@ -197,11 +197,9 @@ class MainActivity : ComponentActivity() {
         completionStore = SessionCompletion(this)
         val session = softStore.read()
         mode = if (savedInstanceState != null) {
-            if (savedInstanceState.getBoolean("soft_mode")) FocusMode.Soft else FocusMode.Hard
+            if (savedInstanceState.getBoolean("soft_mode", true)) FocusMode.Soft else FocusMode.Hard
         } else {
-            intent.lockMode() ?: if (SoftBlocker.activeTest() != null || session.active(SystemClock.elapsedRealtime())) {
-                FocusMode.Soft
-            } else FocusMode.Hard
+            intent.lockMode() ?: FocusMode.Soft
         }
         quickDuration = savedInstanceState.readDuration("hard")
         softDuration = savedInstanceState.readDuration("soft", DurationInput.of(Rule.DAY))
