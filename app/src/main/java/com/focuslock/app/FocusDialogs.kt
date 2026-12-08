@@ -163,7 +163,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
         }
         "tighten", "tighten-apps", "tighten-sites" -> TightenRulesDialog(activity, state, close)
     }
-    activity.schedule?.let { rule ->
+    activity.schedule?.takeUnless { state.soft.active(SystemClock.elapsedRealtime()) }?.let { rule ->
         key(rule.id) { ScheduleDialog(activity, rule) }
     }
     activity.hardStartReview?.let { review ->

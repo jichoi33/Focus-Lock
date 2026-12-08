@@ -188,7 +188,9 @@ private fun HardWorkspace(activity: MainActivity, state: FocusSnapshot) {
 
     if (state.hard.active.isEmpty()) LockNotificationSetup(activity, state)
 
-    ScheduleHeading(activity::openNewSchedule)
+    val changesAllowed = !state.soft.active(SystemClock.elapsedRealtime())
+    ScheduleHeading(activity::openNewSchedule, changesAllowed)
+    if (!changesAllowed) Caption("Schedules can be changed after Soft Lock ends.")
     val nextByRule = remember(state.hard) {
         state.hard.upcoming.groupBy { it.rule.id }.mapValues { (_, windows) -> windows.minBy { it.start } }
     }
@@ -196,22 +198,22 @@ private fun HardWorkspace(activity: MainActivity, state: FocusSnapshot) {
     val scheduled = state.rules.filterNot { it.quick() }.sortedWith(
         compareBy<Rule> { it.id !in activeIds }.thenBy { nextByRule[it.id]?.start ?: Long.MAX_VALUE }
     )
-    if (scheduled.isEmpty()) {
+    if (scheduled.isEmpty() && changesAllowed) {
         Caption("Add a one-time or repeating lock.")
     } else Column {
         scheduled.forEachIndexed { index, rule ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ScheduleCard(activity, rule, rule.id in activeIds,
-                { activity.schedule = rule }, { activity.toggleSchedule(rule) }, { activity.deleteSchedule(rule) })
+            ScheduleCard(activity, rule, rule.id in activeIds, changesAllowed,
+                { activity.editSchedule(rule) }, { activity.toggleSchedule(rule) }, { activity.deleteSchedule(rule) })
         }
     }
 }
 
 @Composable
-private fun ScheduleHeading(onAdd: () -> Unit) {
+private fun ScheduleHeading(onAdd: () -> Unit, enabled: Boolean = true) {
     Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Schedules", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-        TextButton(onClick = onAdd) {
+        TextButton(onClick = onAdd, enabled = enabled) {
             Symbol("Plus")
             Spacer(Modifier.width(5.dp))
             Text("Add")
@@ -255,11 +257,11 @@ private fun BreakRow(activity: MainActivity, state: FocusSnapshot) {
 }
 
 @Composable
-private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean,
+private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean, changesAllowed: Boolean,
                          onEdit: () -> Unit, onToggle: () -> Unit, onDelete: () -> Unit) {
     val ended = !rule.repeats() && rule.to <= System.currentTimeMillis()
     val colors = MaterialTheme.colorScheme
-    val edit = if (active) Modifier else Modifier.clickable(onClickLabel = "Edit schedule", onClick = onEdit)
+    val edit = if (active || !changesAllowed) Modifier else Modifier.clickable(onClickLabel = "Edit schedule", onClick = onEdit)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).then(edit).padding(vertical = 14.dp, horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -275,8 +277,8 @@ private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean,
         }
         when {
             active -> Text("Active", color = colors.primary, style = MaterialTheme.typography.labelMedium)
-            ended -> TextButton(onClick = onDelete) { Text("Delete") }
-            else -> Switch(rule.enabled, { onToggle() },
+            ended -> TextButton(onClick = onDelete, enabled = changesAllowed) { Text("Delete") }
+            else -> Switch(rule.enabled, { onToggle() }, enabled = changesAllowed,
                 modifier = Modifier.semantics { contentDescription = "${rule.name} schedule" })
         }
     }
@@ -446,7 +448,7 @@ private fun HomePreview() {
                 WorkspaceHeader {}
                 ModeControl(FocusMode.Hard, {})
                 SessionCard(DurationInput(), {}, "Start Hard Lock", {})
-                ScheduleHeading {}
+                ScheduleHeading({})
                 Caption("Add a one-time or repeating lock.")
             }
         }

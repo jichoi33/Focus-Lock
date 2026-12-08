@@ -255,7 +255,7 @@ class MainActivity : ComponentActivity() {
         val id = intent.getStringExtra(LockNotifications.RULE_ID)
         val current = snapshot ?: return
         if (current.hard.active.any { it.rule.id == id }) return
-        schedule = current.rules.firstOrNull { it.id == id && it.enabled && !it.quick() }
+        current.rules.firstOrNull { it.id == id && it.enabled && !it.quick() }?.let(::editSchedule)
     }
 
     private fun Intent?.lockMode(): FocusMode? = when (this?.action) {
@@ -743,11 +743,23 @@ class MainActivity : ComponentActivity() {
         } else notify("Choose 1–60 minutes and 1–20 breaks before starting a lock.")
     }
 
+    private fun requireScheduleChanges(): Boolean {
+        if (SoftBlocker.activeTest() == null && !softStore.read().active(SystemClock.elapsedRealtime())) return true
+        notify("Schedules can be changed after Soft Lock ends.")
+        return false
+    }
+
+    internal fun editSchedule(rule: Rule) {
+        if (requireScheduleChanges()) schedule = rule
+    }
+
     internal fun openNewSchedule() {
+        if (!requireScheduleChanges()) return
         sheet = "schedule"
     }
 
     internal fun startScheduleDraft(repeating: Boolean) {
+        if (!requireScheduleChanges()) return
         sheet = null
         schedule = Rule().apply {
             from = ZonedDateTime.now().plusHours(1).withSecond(0).withNano(0).toInstant().toEpochMilli()
@@ -784,6 +796,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applySchedule(draft: Rule, review: Boolean = false, lockConfirmed: Boolean = false) {
+        if (!requireScheduleChanges()) {
+            dismissScheduleReview()
+            return
+        }
         val clock = SessionClock(this)
         if (!draft.repeats() && draft.to <= clock.wall) {
             dismissScheduleReview()
@@ -819,7 +835,9 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun deleteSchedule(rule: Rule) {
+        if (!requireScheduleChanges()) return
         prompt = Prompt("Delete schedule?", rule.name, "Delete") {
+            if (!requireScheduleChanges()) return@Prompt
             hardStore.remove(rule.id)
             dismissSchedule()
             refreshHard()
