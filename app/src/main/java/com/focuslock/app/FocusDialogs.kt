@@ -275,7 +275,6 @@ private fun TightenRulesDialog(activity: MainActivity, state: FocusSnapshot, clo
     when (activity.sheet) {
         "tighten" -> FocusDialog("Tighten rules", close) {
             Caption("Applies now and to future sessions.")
-            if (session.allowlist && BlockRules.GEMINI in session.apps) Caption("Gemini keeps the Google app available.")
             GroupCard {
                 ActionRow(if (session.allowlist) "Remove allowed apps" else "Add blocked apps") {
                     activity.sheet = "tighten-apps"

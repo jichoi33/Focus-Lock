@@ -2,7 +2,9 @@ package com.focuslock.app;
 
 import java.net.IDN;
 import java.net.URI;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -17,8 +19,39 @@ final class BlockRules {
 
     static boolean appBlocked(String id, boolean allowlist, Set<String> selection, Set<String> essentials) {
         if (id.isEmpty() || essentials.contains(id)) return false;
-        if (allowlist && GOOGLE.equals(id) && selection.contains(GEMINI)) return false;
         return allowlist != selection.contains(id);
+    }
+
+    static final class GeminiWindows {
+        private static final String GEMINI_ACTIVITY_PREFIX =
+                "com.google.android.apps.search.assistant.surfaces.voice.robin.main.";
+        private final Map<Integer, Boolean> windows = new HashMap<>();
+
+        static boolean geminiActivity(String className) {
+            return className.startsWith(GEMINI_ACTIVITY_PREFIX) && className.endsWith("Activity");
+        }
+
+        void recordActivity(int window, boolean gemini) {
+            if (window >= 0) windows.put(window, gemini);
+        }
+
+        boolean allows(int window, int attachedTo) {
+            Boolean gemini = windows.get(window);
+            if (gemini != null) return gemini;
+            return Boolean.TRUE.equals(windows.get(attachedTo));
+        }
+
+        boolean recognized(int window) {
+            return windows.containsKey(window);
+        }
+
+        void forget(int window) {
+            windows.remove(window);
+        }
+
+        void clear() {
+            windows.clear();
+        }
     }
 
     static boolean customTabActivity(String name) {

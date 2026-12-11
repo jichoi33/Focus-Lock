@@ -639,9 +639,6 @@ class MainActivity : ComponentActivity() {
                 usingAllowlist -> "${durationLabel(minutes)} in Allowlist mode."
                 else -> "${durationLabel(minutes)} in Blocklist mode."
             })
-            if (usingAllowlist && BlockRules.GEMINI in apps && BlockRules.GOOGLE !in apps) {
-                add("Gemini also allows the Google app.")
-            }
             if (!test && !EmergencyBreaks.current(this@MainActivity).enabled) add("Emergency breaks are off.")
             if (!test && !LockNotifications.available(this@MainActivity, true)) add("Countdown notifications are off.")
         }.joinToString("\n")

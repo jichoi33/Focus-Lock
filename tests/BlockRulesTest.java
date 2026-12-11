@@ -20,14 +20,32 @@ public final class BlockRulesTest {
         check(!BlockRules.matches("notyoutube.com", target), "suffix requires dot boundary");
         check(!BlockRules.matches("youtube.com.example.com", target), "not substring matching");
         check(!BlockRules.matches("", target), "empty host");
-        check(!BlockRules.appBlocked(BlockRules.GOOGLE, true, Set.of(BlockRules.GEMINI), Set.of()),
-                "Google-hosted Gemini works throughout an Allowlist session");
-        check(BlockRules.appBlocked(BlockRules.GOOGLE, true, Set.of(), Set.of()),
-                "removing Gemini restores the usual Google rule");
-        check(BlockRules.appBlocked(BlockRules.GOOGLE, false, Set.of(BlockRules.GEMINI, BlockRules.GOOGLE), Set.of()),
+        check(BlockRules.appBlocked(BlockRules.GOOGLE, true, Set.of(BlockRules.GEMINI), Set.of()),
+                "selecting Gemini does not allow the Google package");
+        check(!BlockRules.appBlocked(BlockRules.GOOGLE, true, Set.of(BlockRules.GOOGLE), Set.of()),
+                "Google can still be explicitly selected");
+        check(BlockRules.appBlocked(BlockRules.GOOGLE, false, Set.of(BlockRules.GOOGLE), Set.of()),
                 "explicit Blocklist restrictions still apply");
-        check(BlockRules.appBlocked("com.android.chrome", true, Set.of(BlockRules.GEMINI), Set.of()),
-                "Gemini does not allow other browsers");
+        var gemini = new BlockRules.GeminiWindows();
+        check(BlockRules.GeminiWindows.geminiActivity(
+                "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity"),
+                "Google-hosted Gemini activity is recognized");
+        check(!BlockRules.GeminiWindows.geminiActivity("com.google.android.googlequicksearchbox.SearchActivity"),
+                "Google search activity is not Gemini");
+        gemini.recordActivity(5, true);
+        check(gemini.allows(5, -1), "recognized Gemini window is allowed");
+        check(!gemini.allows(6, -1), "separate Google window is blocked while Gemini is in the background");
+        check(gemini.allows(7, 5), "a dialog attached to Gemini is allowed");
+        gemini.recordActivity(7, false);
+        check(!gemini.allows(7, 5), "an independent Google activity stays blocked");
+        gemini.recordActivity(5, false);
+        check(!gemini.allows(5, -1), "Google activity replaces Gemini even on the same window id");
+        gemini.recordActivity(8, true);
+        gemini.forget(8);
+        check(!gemini.allows(8, -1), "a removed window id no longer grants access");
+        gemini.recordActivity(9, true);
+        gemini.clear();
+        check(!gemini.allows(9, -1), "ending a session clears recognized windows");
         Set<String> selected = Collections.singleton("com.example.study");
         Set<String> essential = Collections.singleton("com.example.home");
         check(!BlockRules.appBlocked("com.example.study", true, selected, essential),
@@ -97,6 +115,10 @@ public final class BlockRulesTest {
         check(appReturn.remaining("blocked.two", 3500) == 900, "a different blocked app starts a new notice");
         appReturn.markAttempted();
         check(appReturn.remaining("blocked.two", 3550) == Long.MAX_VALUE, "manual home cancels the automatic action");
+        appReturn.reset();
+        check(appReturn.remaining("google", 5, 3600, 1800) == 1800, "wait for the unknown window to settle");
+        check(appReturn.remaining("google", 5, 3750, 1800) == 1650, "rechecks do not extend the wait");
+        check(appReturn.remaining("google", 6, 3800, 1800) == 1800, "another window gets its own notice");
         appReturn.reset();
         check(appReturn.remaining("blocked.two", 4000) == 900, "reopening after dismissal starts a new notice");
         System.out.println("Domain, app, strict website, overlay release and home return assertions passed");
