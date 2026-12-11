@@ -20,21 +20,14 @@ public final class BlockRulesTest {
         check(!BlockRules.matches("notyoutube.com", target), "suffix requires dot boundary");
         check(!BlockRules.matches("youtube.com.example.com", target), "not substring matching");
         check(!BlockRules.matches("", target), "empty host");
-        String geminiScreen = "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity";
-        equals("com.google.android.apps.bard", BlockRules.hostedApp("com.google.android.googlequicksearchbox", geminiScreen));
-        check(BlockRules.hostedApp("com.google.android.googlequicksearchbox", "SearchActivity") == null, "Google Search follows its own rule");
-        check(BlockRules.hostedApp("com.example.app", geminiScreen) == null, "matching class on another host is insufficient");
-        BlockRules.HostedWindow hosted = new BlockRules.HostedWindow();
-        hosted.recognize(5, "google", "gemini");
-        check(!hosted.matches(6, "google"), "other Google window remains blocked");
-        hosted.forget(6);
-        hosted.refresh(true, Set.of("gemini"));
-        check(hosted.matches(5, "google"), "original Gemini window survives temporary window and reload");
-        hosted.forget(5);
-        check(!hosted.matches(5, "google"), "removed window loses recognition");
-        hosted.recognize(5, "google", "gemini");
-        hosted.refresh(true, Set.of());
-        check(!hosted.matches(5, "google"), "tightening revokes recognition");
+        check(!BlockRules.appBlocked(BlockRules.GOOGLE, true, Set.of(BlockRules.GEMINI), Set.of()),
+                "Google-hosted Gemini works throughout an Allowlist session");
+        check(BlockRules.appBlocked(BlockRules.GOOGLE, true, Set.of(), Set.of()),
+                "removing Gemini restores the usual Google rule");
+        check(BlockRules.appBlocked(BlockRules.GOOGLE, false, Set.of(BlockRules.GEMINI, BlockRules.GOOGLE), Set.of()),
+                "explicit Blocklist restrictions still apply");
+        check(BlockRules.appBlocked("com.android.chrome", true, Set.of(BlockRules.GEMINI), Set.of()),
+                "Gemini does not allow other browsers");
         Set<String> selected = Collections.singleton("com.example.study");
         Set<String> essential = Collections.singleton("com.example.home");
         check(!BlockRules.appBlocked("com.example.study", true, selected, essential),

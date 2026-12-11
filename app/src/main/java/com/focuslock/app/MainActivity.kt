@@ -55,19 +55,15 @@ internal data class DurationInput(val hours: String = "0", val minutes: String =
 
 internal data class Prompt(
     val title: String, val text: String, val action: String,
-    val cancel: () -> Unit = {}, val durationMinutes: Int? = null, val confirm: () -> Unit
+    val cancel: () -> Unit = {}, val confirm: () -> Unit
 )
 
 internal data class HardStartReview(
-    val minutes: Int,
     val unlock: String?,
     val extension: String?,
     val updated: Boolean,
     val confirm: () -> Unit
-) {
-    val action: String
-        get() = if (unlock != null) "Lock until $unlock" else "Lock phone"
-}
+)
 
 internal enum class NotificationSetup(val label: String) {
     HardChannel("Enable lock notifications"),
@@ -94,6 +90,7 @@ internal data class FocusSnapshot(
     val breaks: EmergencyBreaks
 )
 
+internal const val DEFAULT_HARD_MINUTES = 60
 internal const val DEFAULT_REPEAT_NAME = "Repeating lock"
 
 internal val repeatDayPresets = mapOf(127 to "Every day", 31 to "Weekdays", 96 to "Weekends")
@@ -139,10 +136,6 @@ class MainActivity : ComponentActivity() {
 
     internal fun dateLabel(time: Long) = ClockLabels.dateTime(time, use24Hour)
     internal fun timeLabel(minute: Int) = ClockLabels.time(minute, use24Hour)
-    internal fun unlockLabel(release: Rule.Release, now: Long): String =
-        if (release.end == 0L) "No scheduled unlock in the next 7 days"
-        else "Unlock at ${ClockLabels.unlockTime(release.end, now, use24Hour)}"
-
     internal fun releaseAfter(state: Rule.State, end: Long, now: Long): Rule.Release =
         state.releaseAfter(end, now, ZoneId.systemDefault())
 
@@ -158,12 +151,11 @@ class MainActivity : ComponentActivity() {
     internal var completedModes by mutableIntStateOf(0)
         private set
     internal var mode by mutableStateOf(FocusMode.Soft)
-    internal var quickDuration by mutableStateOf(DurationInput())
+    internal var quickDuration by mutableStateOf(DurationInput.of(DEFAULT_HARD_MINUTES))
     internal var softDuration by mutableStateOf(DurationInput.of(Rule.DAY))
     internal var allowlist by mutableStateOf(false)
     internal var allowBrowserTabs by mutableStateOf(false)
     internal var strictSites by mutableStateOf(false)
-    internal var returnHomeOnBlock by mutableStateOf(true)
     internal var blockedApps by mutableStateOf(emptySet<String>())
     internal var allowedApps by mutableStateOf(emptySet<String>())
     internal var blockedSites by mutableStateOf(emptySet<String>())
@@ -201,15 +193,13 @@ class MainActivity : ComponentActivity() {
         } else {
             intent.lockMode() ?: FocusMode.Soft
         }
-        quickDuration = savedInstanceState.readDuration("hard")
+        quickDuration = savedInstanceState.readDuration("hard", DurationInput.of(DEFAULT_HARD_MINUTES))
         softDuration = savedInstanceState.readDuration("soft", DurationInput.of(Rule.DAY))
         blockedApps = savedInstanceState?.getStringArrayList("soft_apps")?.toSet() ?: softStore.selectedApps(false)
         allowedApps = savedInstanceState?.getStringArrayList("allowed_apps")?.toSet() ?: softStore.selectedApps(true)
         blockedSites = savedInstanceState?.getStringArrayList("soft_sites")?.toSet() ?: softStore.blockedSites()
         strictSites = savedInstanceState?.getBoolean("unverifiable") ?: softStore.blockUnverifiable()
         allowBrowserTabs = savedInstanceState?.getBoolean("allow_browser_tabs", session.allowBrowserTabs) ?: session.allowBrowserTabs
-        val returnHomeDefault = softStore.returnHomeByDefault()
-        returnHomeOnBlock = savedInstanceState?.getBoolean("return_home", returnHomeDefault) ?: returnHomeDefault
         allowlist = savedInstanceState?.getBoolean("allowlist") ?: session.allowlist
         sheet = savedInstanceState?.getString("rule_editor")
         tighteningSessionId = savedInstanceState?.getString("editing_session")
@@ -300,13 +290,12 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean("allowlist", allowlist)
         outState.putBoolean("unverifiable", strictSites)
         outState.putBoolean("allow_browser_tabs", allowBrowserTabs)
-        outState.putBoolean("return_home", returnHomeOnBlock)
         outState.putStringArrayList("soft_apps", ArrayList(blockedApps))
         outState.putStringArrayList("allowed_apps", ArrayList(allowedApps))
         outState.putStringArrayList("soft_sites", ArrayList(blockedSites))
         outState.putBundle("schedule_editor", schedule?.saveSchedule())
         outState.putBundle("schedule_review", scheduleForReview?.saveSchedule())
-        if (sheet in setOf("apps", "sites", "tighten-apps", "tighten-sites")) {
+        if (sheet in setOf("apps", "sites", "tighten-apps", "tighten-sites", "schedules")) {
             outState.putString("rule_editor", sheet)
             outState.putString("editing_session", tighteningSessionId)
         }
@@ -577,9 +566,9 @@ class MainActivity : ComponentActivity() {
                 notify("A scheduled Hard Lock is about to start.")
                 return
             }
-            val controls = if (current.hardLockScreen) "Expand the lock screen notification and tap End test to finish early."
-                else "Lock screen notifications are off. The test ends automatically after one minute."
-            prompt = Prompt("Ready for your 1-minute test", "Your phone will lock for one minute. $controls", "Start test") {
+            val controls = if (current.hardLockScreen) "To stop early, tap End test in the lock screen notification."
+                else "It ends automatically."
+            prompt = Prompt("Test Hard Lock?", "Locks for 1 minute. $controls", "Start test") {
                 beginHard(minutes, test = true)
             }
         } else reviewHardStart(minutes)
@@ -590,12 +579,12 @@ class MainActivity : ComponentActivity() {
         val clock = SessionClock(this)
         val planned = clock.start(minutes * Rule.MINUTE)
         val release = releaseAfter(current.hard, planned.wallEnd, clock.wall)
-        val unlock = release.end.takeIf { it > 0L }?.let { ClockLabels.unlockTime(it, clock.wall, use24Hour) }
+        val unlock = release.end.takeIf { it > 0L }?.let { ClockLabels.deadline(it, clock.wall, use24Hour, "Unlocks") }
         val extension = release.extension?.let {
             val name = it.rule.name.orEmpty().ifBlank { "A scheduled lock" }
             "$name extends this lock."
         }
-        hardStartReview = HardStartReview(minutes, unlock, extension, updated) {
+        hardStartReview = HardStartReview(unlock, extension, updated) {
             beginHard(minutes, test = false, reviewed = release)
         }
     }
@@ -634,34 +623,36 @@ class MainActivity : ComponentActivity() {
         val minutes = if (test) 1 else softDuration.total ?: return invalidDuration()
         val apps = if (allowlist) allowedApps else blockedApps
         if (!allowlist && apps.isEmpty() && blockedSites.isEmpty()) {
-            notify("Add at least one app or website to block.")
+            sheet = "rules"
+            notify("Choose apps or websites to block.")
             return
         }
         if (!requireSoftConnection(test)) return
-        val summary = when {
-            !allowlist -> "Your selected apps and websites will be blocked."
-            apps.isEmpty() -> "Only essential features, including Home and Phone, will be available."
-            else -> "Only your ${apps.size} selected apps and essential features will be available."
-        }
         val usingAllowlist = allowlist
         val sites = if (usingAllowlist) emptySet() else blockedSites
         val tabs = allowBrowserTabs
         val strict = strictSites
-        val returnHome = returnHomeOnBlock
-        val notice = if (LockNotifications.available(this, true)) "" else
-            "\nEnable Soft Lock notifications to see the countdown outside Focus Lock."
-        val session = if (test) "1-minute test. You can end it at any time." else "${durationLabel(minutes)} session."
-        val breakInfo = if (test) "" else if (EmergencyBreaks.current(this).enabled)
-            "\nTap Emergency break in the app or its expanded notification." else "\nEmergency breaks are off."
-        prompt = Prompt(if (test) "Ready for your 1-minute test" else "Start Soft Lock?",
-            "$session\n$summary$breakInfo$notice",
-            if (test) "Start test" else "Start", durationMinutes = minutes) {
+        val summary = buildList {
+            add(when {
+                test -> "Runs for 1 minute. You can end it early."
+                usingAllowlist && apps.isEmpty() -> "${durationLabel(minutes)} with essential apps only."
+                usingAllowlist -> "${durationLabel(minutes)} in Allowlist mode."
+                else -> "${durationLabel(minutes)} in Blocklist mode."
+            })
+            if (usingAllowlist && BlockRules.GEMINI in apps && BlockRules.GOOGLE !in apps) {
+                add("Gemini also allows the Google app.")
+            }
+            if (!test && !EmergencyBreaks.current(this@MainActivity).enabled) add("Emergency breaks are off.")
+            if (!test && !LockNotifications.available(this@MainActivity, true)) add("Countdown notifications are off.")
+        }.joinToString("\n")
+        prompt = Prompt(if (test) "Test Soft Lock?" else "Start Soft Lock?", summary,
+            if (test) "Start test" else "Start") {
             if (requireSoftConnection(test) && SoftBlocker.activeTest() == null &&
                 !softStore.read().active(SystemClock.elapsedRealtime())) {
                 if (test) {
-                    SoftBlocker.startTest(apps, sites, strict, usingAllowlist, tabs, returnHome)
+                    SoftBlocker.startTest(apps, sites, strict, usingAllowlist, tabs)
                 } else {
-                    softStore.start(minutes * Rule.MINUTE, apps, sites, strict, usingAllowlist, tabs, returnHome)
+                    softStore.start(minutes * Rule.MINUTE, apps, sites, strict, usingAllowlist, tabs)
                 }
             }
         }
@@ -687,11 +678,11 @@ class MainActivity : ComponentActivity() {
         }
         val newEnd = session.timer.elapsedEnd + minutes * Rule.MINUTE
         fun deadline(at: SessionClock) = ClockLabels.deadline(
-            at.wall + (newEnd - at.elapsed), at.wall, use24Hour, "Blocking ends"
+            at.wall + (newEnd - at.elapsed), at.wall, use24Hour, "Ends"
         )
         val reviewed = deadline(clock)
         val amount = durationLabel(minutes)
-        prompt = Prompt("Extend Soft Lock?", "$reviewed\n\nAdd $amount to this session?", "Add $amount") {
+        prompt = Prompt("Extend Soft Lock?", "$reviewed.", "Add $amount") {
             if (deadline(SessionClock(this)) != reviewed) reviewSoftExtension(duration, sessionId)
             else if (!softStore.extend(minutes, sessionId, session.timer.elapsedEnd)) {
                 notify("The session ended or changed. Check the current timer.")
@@ -731,7 +722,7 @@ class MainActivity : ComponentActivity() {
             notify("No emergency break is available right now.")
             return
         }
-        prompt = Prompt("Take an emergency break?", "Use one of your ${b.remaining()} remaining breaks for up to ${b.minutes} min. Your session timer keeps running.", "Take break") {
+        prompt = Prompt("Take an emergency break?", "Pause blocking for up to ${b.minutes} min.", "Take break") {
             if (EmergencyBreaks.begin(this)) refreshHard() else notify("This break is no longer available.")
         }
     }
@@ -753,17 +744,16 @@ class MainActivity : ComponentActivity() {
         if (requireScheduleChanges()) schedule = rule
     }
 
-    internal fun openNewSchedule() {
-        if (!requireScheduleChanges()) return
-        sheet = "schedule"
+    internal fun openSchedules() {
+        sheet = "schedules"
     }
 
     internal fun startScheduleDraft(repeating: Boolean) {
         if (!requireScheduleChanges()) return
-        sheet = null
+        if (!repeating) sheet = null
         schedule = Rule().apply {
             from = ZonedDateTime.now().plusHours(1).withSecond(0).withNano(0).toInstant().toEpochMilli()
-            to = from + 45 * Rule.MINUTE
+            to = from + (quickDuration.total ?: DEFAULT_HARD_MINUTES) * Rule.MINUTE
             days = if (repeating) 31 else 0
             startMinute = 22 * 60
             endMinute = 7 * 60
@@ -779,19 +769,19 @@ class MainActivity : ComponentActivity() {
         scheduleForReview = null
     }
 
-    internal fun saveRepeatingSchedule(rule: Rule, name: String, days: Int, start: Int, end: Int) {
+    internal fun saveRepeatingSchedule(rule: Rule, days: Int, start: Int, end: Int) {
         if (days == 0) return notify("Choose at least one day.")
         val draft = rule.withRepeatTimes(days, start, end)
-        draft.name = name.trim().ifBlank { DEFAULT_REPEAT_NAME }
+        draft.name = rule.name.orEmpty().ifBlank { DEFAULT_REPEAT_NAME }
         applySchedule(draft, review = true)
     }
 
-    internal fun saveOneTimeSchedule(rule: Rule, name: String, from: Long, duration: DurationInput) {
+    internal fun saveOneTimeSchedule(rule: Rule, from: Long, duration: DurationInput) {
         val minutes = duration.total ?: return invalidDuration()
         val draft = rule.copy()
         draft.from = from
         draft.to = from + minutes * Rule.MINUTE
-        draft.name = name.trim().ifBlank { "One-time lock" }
+        draft.name = rule.name.orEmpty().ifBlank { "One-time lock" }
         applySchedule(draft, review = true)
     }
 

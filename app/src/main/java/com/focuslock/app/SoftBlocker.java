@@ -84,7 +84,6 @@ public final class SoftBlocker extends AccessibilityService {
     private BlockCover cover;
     private String customTabPackage = "";
     private int customTabWindow = -1;
-    private final BlockRules.HostedWindow hostedWindow = new BlockRules.HostedWindow();
     private int coveredWindowId = -1;
     private final BrowserNavigation navigation = new BrowserNavigation();
     private final CoverRelease release = new CoverRelease();
@@ -136,11 +135,11 @@ public final class SoftBlocker extends AccessibilityService {
     }
 
     static boolean startTest(Set<String> apps, Set<String> sites, boolean strict,
-                             boolean allowlist, boolean allowBrowserTabs, boolean returnHome) {
+                             boolean allowlist, boolean allowBrowserTabs) {
         SoftBlocker service = connected;
         if (service == null || service.session.active(SystemClock.elapsedRealtime())) return false;
         service.test = new SoftStore.Session(new SessionClock(service).start(Rule.MINUTE),
-                apps, sites, strict, allowlist, allowBrowserTabs, returnHome, true);
+                apps, sites, strict, allowlist, allowBrowserTabs, true);
         service.reload();
         reportChange();
         return true;
@@ -183,7 +182,6 @@ public final class SoftBlocker extends AccessibilityService {
         boolean inspectBrowsers = session.allowlist ? session.allowBrowserTabs : !session.sites.isEmpty();
         detectedBrowsers = inspectBrowsers ? AppCatalog.browsers(this, session.allowlist) : java.util.Collections.emptySet();
         customTabWindow = -1;
-        hostedWindow.refresh(session.allowlist, session.apps);
         navigation.reset();
         EmergencyBreaks breaks = EmergencyBreaks.current(this);
         breakUntil = breaks.until;
@@ -204,21 +202,6 @@ public final class SoftBlocker extends AccessibilityService {
         }
         CharSequence source = event.getPackageName();
         int type = event.getEventType();
-        if (android.os.Build.VERSION.SDK_INT >= 28 && type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
-                && (event.getWindowChanges() & AccessibilityEvent.WINDOWS_CHANGE_REMOVED) != 0) {
-            hostedWindow.forget(event.getWindowId());
-        }
-        if (session.allowlist && type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && source != null) {
-            String owner = source.toString();
-            String activity = String.valueOf(event.getClassName());
-            String app = BlockRules.hostedApp(owner, activity);
-            if (app != null && session.apps.contains(app)) {
-                hostedWindow.recognize(event.getWindowId(), owner, app);
-            } else if (hostedWindow.matches(event.getWindowId(), owner)
-                    && isActivity(owner, activity)) {
-                hostedWindow.forget(event.getWindowId());
-            }
-        }
         // A custom tab can hide its toolbar on scroll. Its activity still owns the same window.
         if (session.allowlist && session.allowBrowserTabs && source != null
                 && type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
@@ -305,10 +288,8 @@ public final class SoftBlocker extends AccessibilityService {
             String reason = "";
             boolean site = false;
             if (BlockRules.appBlocked(id, session.allowlist, session.apps, essentials)
-                    && !(session.allowlist && hostedWindow.matches(windowId, id))
                     && !(session.allowlist && session.allowBrowserTabs && browser(id) && customTab(root, id))) {
                 title = appBlockTitle(id);
-                if (session.allowlist) reason = "This app is outside your Allowlist.";
             } else if (!session.allowlist && !session.sites.isEmpty() && browser(id)) {
                 site = true;
                 Address address = browserAddress(root, id);
@@ -339,7 +320,7 @@ public final class SoftBlocker extends AccessibilityService {
             }
             if (title != null) {
                 // Keep a test cover available long enough to use its End test action.
-                boolean autoReturn = !site && !session.test && session.returnHome;
+                boolean autoReturn = !site && !session.test;
                 if (!autoReturn) appReturn.reset();
                 long remaining = autoReturn ? appReturn.remaining(id, now) : Long.MAX_VALUE;
                 showCover(windowId, title, reason, site, session.timer.elapsedEnd, now);
@@ -426,18 +407,6 @@ public final class SoftBlocker extends AccessibilityService {
         long overlap = (long) intersection.width() * intersection.height();
         long area = (long) original.width() * original.height();
         return overlap * 10 >= area * 9;
-    }
-
-    private boolean isActivity(String owner, String className) {
-        if (className.endsWith("Activity")) return true;
-        if (className.startsWith("android.widget.") || className.startsWith("android.view.")) return false;
-        try {
-            getPackageManager().getActivityInfo(new ComponentName(owner, className), 0);
-            return true;
-        } catch (PackageManager.NameNotFoundException ignored) {
-            // Accessibility also reports dialogs, panes and custom views as window state changes.
-            return false;
-        }
     }
 
     private boolean browser(String id) {
@@ -562,7 +531,7 @@ public final class SoftBlocker extends AccessibilityService {
         boolean testing = session.test && session.active(now);
         long wallNow = System.currentTimeMillis();
         long remaining = Math.max(0, end - SystemClock.elapsedRealtime());
-        String until = ClockLabels.deadline(wallNow + remaining, wallNow, ClockLabels.is24Hour(this), "Available");
+        String until = site ? ClockLabels.deadline(wallNow + remaining, wallNow, ClockLabels.is24Hour(this), "Available") : "";
         if (cover != null) {
             coveredWindowId = windowId;
             cover.updateMessage(title, reason, until, site, testing);
@@ -697,13 +666,14 @@ public final class SoftBlocker extends AccessibilityService {
             detail = addText(15, 8);
 
             stopTest = addButton("End test", SoftBlocker::endTest, 24);
-            previous = addButton("Previous page", () -> leaveCover(GLOBAL_ACTION_BACK), 8);
+            previous = addButton("Go back", () -> leaveCover(GLOBAL_ACTION_BACK), 8);
             home = addButton("Go Home", () -> leaveCover(GLOBAL_ACTION_HOME), 8);
         }
 
         void updateMessage(String title, String reason, String until, boolean site, boolean testing) {
             updateText(heading, title);
             updateText(deadline, until);
+            deadline.setVisibility(until.isEmpty() ? GONE : VISIBLE);
             updateText(detail, testing ? (reason.isEmpty() ? "Soft Lock test" : "Soft Lock test\n" + reason) : reason);
             detail.setVisibility(detail.length() == 0 ? GONE : VISIBLE);
             stopTest.setVisibility(testing ? VISIBLE : GONE);

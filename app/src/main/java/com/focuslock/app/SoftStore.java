@@ -16,18 +16,16 @@ final class SoftStore {
         final boolean blockUnverifiable;
         final boolean allowlist;
         final boolean allowBrowserTabs;
-        final boolean returnHome;
         final boolean test;
 
         Session(TimedDeadline timer, Set<String> apps, Set<String> sites, boolean blockUnverifiable,
-                boolean allowlist, boolean allowBrowserTabs, boolean returnHome, boolean test) {
+                boolean allowlist, boolean allowBrowserTabs, boolean test) {
             this.timer = timer;
             this.apps = Collections.unmodifiableSet(new HashSet<>(apps));
             this.sites = Collections.unmodifiableSet(new HashSet<>(sites));
             this.blockUnverifiable = blockUnverifiable;
             this.allowlist = allowlist;
             this.allowBrowserTabs = allowBrowserTabs;
-            this.returnHome = returnHome;
             this.test = test;
         }
 
@@ -56,7 +54,7 @@ final class SoftStore {
                 prefs.getStringSet("apps", Collections.emptySet()),
                 prefs.getStringSet("sites", Collections.emptySet()),
                 prefs.getBoolean("unverifiable", false), prefs.getBoolean("allowlist", false),
-                prefs.getBoolean("allow_browser_tabs", false), prefs.getBoolean("return_home", false), false);
+                prefs.getBoolean("allow_browser_tabs", false), false);
     }
 
     Set<String> selectedApps(boolean allowlist) {
@@ -73,17 +71,12 @@ final class SoftStore {
         return prefs.getBoolean("block_unverifiable", read().blockUnverifiable);
     }
 
-    boolean returnHomeByDefault() {
-        return prefs.getBoolean("return_home", true);
-    }
-
     void start(long duration, Set<String> apps, Set<String> sites, boolean blockUnverifiable,
-               boolean allowlist, boolean allowBrowserTabs, boolean returnHome) {
+               boolean allowlist, boolean allowBrowserTabs) {
         Set<String> targets = new HashSet<>(apps);
         SharedPreferences.Editor edit = putDeadline(prefs.edit(), new SessionClock(context).start(duration))
                 .putBoolean("allowlist", allowlist)
                 .putString("session_id", "soft/" + java.util.UUID.randomUUID())
-                .putBoolean("return_home", returnHome)
                 .putStringSet("apps", targets)
                 .putStringSet(allowlist ? "allow_apps" : "block_apps", new HashSet<>(targets));
         if (allowlist) {

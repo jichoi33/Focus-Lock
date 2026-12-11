@@ -65,7 +65,7 @@ final class LockNotifications {
         }
     }
 
-    static Notification.Builder timer(Context context, String channel, String title, long end, boolean soft, boolean onBreak) {
+    static Notification.Builder timer(Context context, String channel, String title, long end, boolean soft) {
         Notification.Builder builder = new Notification.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
@@ -77,11 +77,9 @@ final class LockNotifications {
                 .setShowWhen(end > 0);
         if (end > 0) {
             builder.setWhen(end).setUsesChronometer(true).setChronometerCountDown(true);
-            if (!onBreak) {
-                String text = ClockLabels.deadline(end,
-                        System.currentTimeMillis(), ClockLabels.is24Hour(context), soft ? "Blocking ends" : "Unlocks");
-                builder.setContentText(text.replace('\n', ' '));
-                if (text.indexOf('\n') >= 0) builder.setStyle(new Notification.BigTextStyle().bigText(text));
+            if (!soft) {
+                builder.setContentText(ClockLabels.deadline(end, System.currentTimeMillis(),
+                        ClockLabels.is24Hour(context), "Unlocks"));
             }
         }
         return builder;
@@ -103,7 +101,7 @@ final class LockNotifications {
         long countdown = paused ? Math.min(remaining, breakUntil - SystemClock.elapsedRealtime()) : remaining;
         Notification.Builder notification = timer(context, SOFT_CHANNEL,
                 session.test ? "Soft Lock test" : paused ? "Emergency break" : "Soft Lock",
-                System.currentTimeMillis() + countdown, true, paused).setTimeoutAfter(remaining);
+                System.currentTimeMillis() + countdown, true).setTimeoutAfter(remaining);
         if (!session.test && !paused && EmergencyBreaks.current(context).available(SystemClock.elapsedRealtime())) {
             PendingIntent emergency = PendingIntent.getBroadcast(context, 24,
                     new Intent(context, AlarmReceiver.class).setAction(OPEN_SOFT_BREAK),
@@ -118,8 +116,8 @@ final class LockNotifications {
         context.getSystemService(NotificationManager.class).notify(SOFT_ID,
                 new Notification.Builder(context, SOFT_CHANNEL)
                         .setSmallIcon(R.drawable.ic_notification)
-                        .setContentTitle("Soft Lock timer is running")
-                        .setContentText("Waiting for the blocking service. Tap to check.")
+                        .setContentTitle("Soft Lock paused")
+                        .setContentText("Tap to reconnect.")
                         .setContentIntent(openApp(context, true))
                         .setOnlyAlertOnce(true)
                         .setTimeoutAfter(remaining)
@@ -139,7 +137,6 @@ final class LockNotifications {
         return new Notification.Builder(context, COMPLETION_CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Focus complete")
-                .setContentText("Your focus session has ended. Tap to see your result.")
                 .setContentIntent(openApp(context, softOnly))
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true);

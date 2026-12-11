@@ -268,7 +268,7 @@ public final class FocusService extends Service {
     }
 
     private Notification notification(String title, long end, boolean extend, boolean testing) {
-        Notification.Builder builder = LockNotifications.timer(this, CHANNEL, title, end, false, false);
+        Notification.Builder builder = LockNotifications.timer(this, CHANNEL, title, end, false);
         if (end == 0 && "Hard Lock".equals(title)) builder.setContentText("No scheduled unlock in the preview window");
         if (Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);

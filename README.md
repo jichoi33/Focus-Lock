@@ -27,9 +27,9 @@
 1. Open the [latest release](https://github.com/jichoi33/Focus-Lock/releases/latest), expand **Assets**, and download `Focus-Lock-<version>.apk`.
 2. Open the APK on your Android device. If prompted, allow the browser or file manager opening it to **Install unknown apps**.
 3. Open Focus Lock, choose a mode, and follow the permission prompts. If Android blocks the Soft Lock service for a sideloaded app, open Focus Lock's Android **App info** screen and choose **Allow restricted settings** from the menu.
-4. Run **Test for 1 minute** before starting a longer lock. For Hard Lock, wake the screen and expand the lock screen notification to find **End test**. For Soft Lock, **End test** is available in the app or on the block screen.
+4. Choose **Settings → 1-minute test** from the mode you want to try. For Hard Lock, wake the screen and expand the lock screen notification to find **End test**. For Soft Lock, **End test** is available in the app or on the block screen.
 
-Tap **Edit** next to the timer, then scroll **Hours** and **Minutes** to set a duration. Scroll past **24 hr** to choose **2–7 days** in one-day steps. Each day is 24 hours. You can also tap **15 min**, **30 min**, or **1 hr**.
+Tap the displayed duration, then scroll **Hours** and **Minutes** to set a duration. Scroll past **24 hr** to choose **2–7 days** in one-day steps. Each day is 24 hours. Hard Lock defaults to one hour.
 
 To update without opening a browser, choose **Settings → Check for updates**, then **Download** and **Install**. Android may ask you to allow installations from Focus Lock. You can also open the latest signed APK over your existing release. Android uses the app ID and signing certificate to decide whether it can install the update in place. Enable lock screen notifications if you want to see the Hard Lock countdown.
 
@@ -40,6 +40,8 @@ Install the newer signed APK over the existing app to keep an active session and
 On a managed device or work profile, Focus Lock can block its own uninstall during a session through Android’s device-owner, profile-owner or delegated **block-uninstall** policy. This policy permits in-place updates. Focus Lock clears the restriction it applied when the sessions end and Android processes the end event. A personal installation with ordinary device-admin or accessibility access cannot guarantee uninstall prevention. A device administrator can also enforce uninstall protection independently through its management console.
 
 ## How repeating Hard Locks work
+
+Open **Schedules** and tap **+** to add a repeating lock. To schedule a single lock, choose **Schedule** on the Hard Lock home screen.
 
 1. Choose **Every day**, **Weekdays**, **Weekends**, or **Custom**. For a custom schedule, select the days on which the lock **starts**.
 2. Set the start and end times. Times follow your device’s 12-hour or 24-hour setting.
@@ -59,9 +61,9 @@ Emergency breaks let you pause Soft Lock temporarily while its countdown continu
 
 ### Soft Lock rules
 
-Allowed apps lists apps with launcher icons. Soft Lock automatically allows essential system functions, including recognized system Settings search and suggestion providers in Allowlist mode. Allowlist also recognizes dedicated system handlers for connectivity, accessibility, sound, display, security and keyboard settings, preinstalled Samsung Device Care (including RAM Plus), Samsung Capture, clipboard and biometric system tools, and dedicated Android sharing, ringtone, file, folder and photo pickers. Apps opened from these tools follow the normal app rules. Selecting Gemini also allows its recognized conversation activity inside the Google app. Other Google screens follow the Google app rule.
+Allowed apps lists apps with launcher icons. Soft Lock automatically allows essential system functions, including recognized system Settings search and suggestion providers in Allowlist mode. Allowlist also recognizes dedicated system handlers for connectivity, accessibility, sound, display, security and keyboard settings, preinstalled Samsung Device Care (including RAM Plus), Samsung Capture, clipboard and biometric system tools, and dedicated Android sharing, ringtone, file, folder and photo pickers. Apps opened from these tools follow the normal app rules. Selecting Gemini in Allowlist also allows the Google app for that session, including Google Search, because Google hosts Gemini.
 
-You can tighten rules or add time mid-session. Website rules include subdomains and depend on the address bar being readable in a supported browser. If the accessibility service disconnects, the app shows **Blocking paused** while the countdown continues.
+You can tighten rules or add time mid-session. Soft Lock returns to Home after blocking an app. Blocked websites offer a way to go back. Website rules include subdomains and depend on the address bar being readable in a supported browser. If the accessibility service disconnects, the app shows **Blocking paused** while the countdown continues.
 
 ### Completion and statistics
 

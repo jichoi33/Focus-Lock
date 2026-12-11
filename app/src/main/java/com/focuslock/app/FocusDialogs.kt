@@ -28,7 +28,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -54,94 +53,69 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
     when (activity.sheet) {
         "updates" -> UpdateDialog(activity) { activity.sheet = "settings" }
         "settings" -> SettingsDialog(activity, state, close)
+        "accessibility-help" -> FocusDialog("Accessibility setup", { activity.sheet = "settings" },
+            { activity.openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, true) }, "App info") {
+            Caption("If the switch is unavailable, choose Allow restricted settings from the App info menu.")
+        }
         "duration" -> {
             val hard = activity.mode == FocusMode.Hard
             var value by remember { mutableStateOf(if (hard) activity.quickDuration else activity.softDuration) }
-            var presetRevision by remember { mutableIntStateOf(0) }
-            FocusDialog("Session duration", close, {
-                if (value.total == null) activity.notify("Enter a duration between 1 minute and ${Rule.MAX_LOCK_DAYS} days.")
-                else {
+            FocusDialog("Duration", close, {
+                if (value.total != null) {
                     if (hard) activity.quickDuration = value else activity.softDuration = value
                     close()
                 }
             }) {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FlowRow(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(15, 30, 60).forEach { minutes ->
-                            FilterChip(
-                                selected = value.total == minutes,
-                                onClick = {
-                                    value = DurationInput.of(minutes)
-                                    // Replace the wheels so a previous fling cannot override the preset.
-                                    presetRevision++
-                                },
-                                label = { Text(durationLabel(minutes)) }
-                            )
-                        }
-                    }
-                    key(presetRevision) {
-                        DurationFields(value) { value = it }
-                    }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    DurationFields(value) { value = it }
                 }
             }
         }
-        "rules" -> FocusDialog("Soft Lock rules", close) {
+        "rules" -> FocusDialog("Rules", close) {
             Column(Modifier.heightIn(max = dialogBodyHeight()).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SoftPolicyCard(activity.allowlist, { activity.allowlist = it })
                 GroupCard {
-                    ActionRow(if (activity.allowlist) "Allowed apps" else "Blocked apps",
-                        value = (if (activity.allowlist) activity.allowedApps.size else activity.blockedApps.size).toString()) { activity.sheet = "apps" }
-                    if (activity.allowlist) {
+                    ActionRow(if (activity.allowlist) "Allowed apps" else "Blocked apps") { activity.sheet = "apps" }
+                    if (!activity.allowlist) {
                         InsetDivider()
-                        SwitchRow("Allow in-app browser tabs", activity.allowBrowserTabs, { activity.allowBrowserTabs = it })
-                        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
-                            Caption("Open links from allowed apps in supported in-app tabs. To open the full browser, add it to Allowed apps.")
-                        }
-                    } else {
-                        InsetDivider()
-                        ActionRow("Blocked websites", value = activity.blockedSites.size.toString()) { activity.sheet = "sites" }
-                        if (activity.blockedSites.isNotEmpty()) {
-                            SwitchRow("Block unreadable browsers", activity.strictSites, { activity.strictSites = it })
-                            if (activity.strictSites) {
-                                Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
-                                    Caption("Samsung Internet requires a readable address bar.")
-                                }
-                            }
-                        }
+                        ActionRow("Blocked websites") { activity.sheet = "sites" }
                     }
-                    InsetDivider()
-                    SwitchRow("Return to Home", activity.returnHomeOnBlock, { activity.returnHomeOnBlock = it })
+                }
+                if (activity.allowlist || activity.blockedSites.isNotEmpty()) {
+                    GroupCard { ActionRow("More options") { activity.sheet = "rule-options" } }
                 }
             }
-            PrimaryButton("Done", close)
+        }
+        "rule-options" -> FocusDialog("More options", { activity.sheet = "rules" }) {
+            GroupCard {
+                if (activity.allowlist) {
+                    SwitchRow("Allow in-app browser tabs", activity.allowBrowserTabs, { activity.allowBrowserTabs = it })
+                    Caption("Supported tabs can open without allowing the full browser.", Modifier.padding(16.dp))
+                } else {
+                    SwitchRow("Block unreadable browsers", activity.strictSites, { activity.strictSites = it })
+                    if (activity.strictSites) {
+                        Caption("Samsung Internet still needs a readable address.", Modifier.padding(16.dp))
+                    }
+                }
+            }
         }
         "statistics" -> StatisticsDialog(activity, activity.mode, close)
         "celebration" -> FocusDialog("Celebration on unlock", close) {
-            Caption("Show the celebration when you first unlock after Hard Lock ends. You can also open it from the completion notification.")
+            Caption("Show your result the first time you unlock after a Hard Lock.")
             if (!activity.autoCelebration && !SessionCompletion.canOpenOnUnlock(activity)) {
-                Caption("In Android settings, select Focus Lock and allow it to display over other apps so it can open the celebration from the background.")
+                Caption("Android requires display-over-other-apps permission.")
             }
             PrimaryButton(if (activity.autoCelebration) "Turn off" else "Enable on unlock", {
                 activity.setAutoCelebration(!activity.autoCelebration)
             })
         }
         "breaks" -> BreaksDialog(activity, state, close)
-        "schedule" -> FocusDialog("Add schedule", close) {
-            GroupCard {
-                ActionRow("One-time lock") { activity.startScheduleDraft(false) }
-                InsetDivider()
-                ActionRow("Repeating lock", "Choose days and a time range") { activity.startScheduleDraft(true) }
-            }
-        }
+        "schedules" -> if (activity.schedule == null) ScheduleList(activity, state, close)
         "extend" -> {
             var duration by remember { mutableStateOf(DurationInput.of(10)) }
             val sessionId = remember { state.softSessionId }
-            FocusDialog("Extend session", close, onConfirm = { activity.reviewSoftExtension(duration, sessionId) }, confirmLabel = "Add time") {
+            FocusDialog("Add time", close, onConfirm = { activity.reviewSoftExtension(duration, sessionId) }, confirmLabel = "Add time") {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     DurationFields(duration) { duration = it }
                 }
@@ -171,13 +145,12 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
         FocusDialog("Start Hard Lock?", dismiss, {
             dismiss()
             review.confirm()
-        }, review.action) {
+        }, "Lock now") {
             Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (review.updated) Caption("The unlock time or schedule changed. Check it before locking.")
-                Text(review.unlock?.let { "Unlock at $it" } ?: "No scheduled unlock in the next 7 days",
+                if (review.updated) Caption("Unlock time changed.")
+                Text(review.unlock ?: "No scheduled unlock in the next 7 days",
                     style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Caption("${durationLabel(review.minutes)} timer")
                 review.extension?.let { Caption(it) }
             }
         }
@@ -188,20 +161,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
         AlertDialog(
             onDismissRequest = cancel,
             title = { Text(prompt.title, style = MaterialTheme.typography.headlineSmall) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    prompt.durationMinutes?.let { minutes ->
-                        val now by produceState(System.currentTimeMillis(), prompt) {
-                            while (true) {
-                                value = System.currentTimeMillis()
-                                delay(Rule.MINUTE - value % Rule.MINUTE)
-                            }
-                        }
-                        DeadlineText(ClockLabels.deadline(now + minutes * Rule.MINUTE, now, activity.use24Hour, "Blocking ends"))
-                    }
-                    Text(prompt.text, style = MaterialTheme.typography.bodyMedium)
-                }
-            },
+            text = { Text(prompt.text, style = MaterialTheme.typography.bodyMedium) },
             confirmButton = { TextButton(onClick = { dismiss(); prompt.confirm() }) { Text(prompt.action) } },
             dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -216,6 +176,7 @@ internal fun FocusDialog(
     onDismiss: () -> Unit,
     onConfirm: (() -> Unit)? = null,
     confirmLabel: String = "Apply",
+    headerAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -225,6 +186,7 @@ internal fun FocusDialog(
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                        headerAction?.invoke()
                         IconButton(onClick = onDismiss) { Symbol("Close", "Close") }
                     }
                     content()
@@ -242,47 +204,34 @@ private fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close: 
         Column(Modifier.fillMaxWidth().heightIn(max = height).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val b = state.breaks
-            Text("Soft Lock preferences", style = MaterialTheme.typography.titleMedium)
-            GroupCard { ActionRow("Emergency breaks", if (b.enabled) "${b.minutes} min each, ${b.limit} per day" else "Off", icon = "Clock") {
-                activity.sheet = "breaks"
-            } }
-            if (!state.secure || !state.admin || !state.alarms) {
-                Text("Hard Lock", style = MaterialTheme.typography.titleMedium)
-                GroupCard {
-                    if (!state.secure) {
-                        ActionRow("Set up screen lock") { activity.openSettings(Settings.ACTION_SECURITY_SETTINGS) }
-                        if (!state.admin || !state.alarms) InsetDivider()
-                    }
-                    if (!state.admin) {
-                        ActionRow("Enable device admin", onClick = activity::enableAdmin)
-                        if (!state.alarms) InsetDivider()
-                    }
-                    if (!state.alarms) {
-                        ActionRow("Allow alarms and reminders") { activity.openSettings(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, true) }
-                    }
-                }
-            }
-
             GroupCard {
-                ActionRow("Celebration on unlock", if (activity.autoCelebration) "On" else "Off") {
+                ActionRow("Emergency breaks", value = if (b.enabled) "${b.limit} per day" else "Off") {
+                    activity.sheet = "breaks"
+                }
+                InsetDivider()
+                ActionRow("Celebration on unlock", value = if (activity.autoCelebration) "On" else "Off") {
                     activity.sheet = "celebration"
                 }
                 InsetDivider()
-                ActionRow("Scheduled lock reminders", "5 minutes before Hard Lock",
-                    onClick = activity::openScheduleReminderSettings)
+                ActionRow("Schedule reminders", onClick = activity::openScheduleReminderSettings)
             }
-            GroupCard { ActionRow("Check for updates") { activity.sheet = "updates" } }
-            LockNotificationSetup(activity, state)
-            if (!state.accessibility) {
-                Text("Soft Lock", style = MaterialTheme.typography.titleMedium)
-                GroupCard {
-                    ActionRow("Open accessibility settings") { activity.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
-                    if (Build.VERSION.SDK_INT >= 33) {
-                        InsetDivider()
-                        ActionRow("Open app info", "In the menu, choose Allow restricted settings.") { activity.openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, true) }
+            GroupCard {
+                ActionRow("Check for updates") { activity.sheet = "updates" }
+                val soft = activity.mode == FocusMode.Soft
+                val active = if (soft) state.soft.active(SystemClock.elapsedRealtime()) else state.hard.active.isNotEmpty()
+                if (!active) {
+                    InsetDivider()
+                    ActionRow("1-minute test", value = activity.mode.label) {
+                        close()
+                        if (soft) activity.startSoft(test = true) else activity.startHard(test = true)
                     }
                 }
+                if (!state.accessibility && Build.VERSION.SDK_INT >= 33 && soft) {
+                    InsetDivider()
+                    ActionRow("Accessibility setup help") { activity.sheet = "accessibility-help" }
+                }
             }
+            LockNotificationSetup(activity, state)
         }
     }
 }
@@ -305,11 +254,8 @@ private fun BreaksDialog(activity: MainActivity, state: FocusSnapshot, close: ()
                 OutlinedTextField(uses, { if (it.length <= 2 && it.all(Char::isDigit)) uses = it },
                     label = { Text("Breaks per day") }, enabled = !locked, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.fillMaxWidth())
             }
-            Caption(if (locked) "Change these limits after your session ends." else "Your session timer keeps running during a break.")
-            if (enabled) {
-                Caption("Breaks refill at midnight in your device’s time zone.")
-                Caption("During Soft Lock, tap Emergency break in Focus Lock or its expanded notification.")
-            }
+            if (locked) Caption("Editable after Soft Lock ends.")
+            else if (enabled) Caption("Refills at midnight.")
         }
         if (locked) PrimaryButton("Done", close)
         else PrimaryButton("Save", { activity.configureBreaks(enabled, if (enabled) minutes.toIntOrNull() ?: 0 else b.minutes,
@@ -328,14 +274,15 @@ private fun TightenRulesDialog(activity: MainActivity, state: FocusSnapshot, clo
     val back = { activity.sheet = "tighten" }
     when (activity.sheet) {
         "tighten" -> FocusDialog("Tighten rules", close) {
-            Caption("Changes apply to this session and are saved for future sessions.")
+            Caption("Applies now and to future sessions.")
+            if (session.allowlist && BlockRules.GEMINI in session.apps) Caption("Gemini keeps the Google app available.")
             GroupCard {
-                ActionRow(if (session.allowlist) "Remove allowed apps" else "Add blocked apps", value = session.apps.size.toString()) {
+                ActionRow(if (session.allowlist) "Remove allowed apps" else "Add blocked apps") {
                     activity.sheet = "tighten-apps"
                 }
                 if (!session.allowlist) {
                     InsetDivider()
-                    ActionRow("Add blocked websites", value = session.sites.size.toString()) { activity.sheet = "tighten-sites" }
+                    ActionRow("Add blocked websites") { activity.sheet = "tighten-sites" }
                 }
             }
             PrimaryButton("Done", close)
@@ -398,11 +345,11 @@ private fun AppPickerDialog(
         }
     }
     val height = dialogBodyHeight()
-    FocusDialog(title, requestClose, { applySelection(selection) }, "$action (${selection.size})") {
+    FocusDialog(title, requestClose, { applySelection(selection) }, action) {
         OutlinedTextField(
             if (selectedOnly) selectedQuery else allQuery,
             { if (selectedOnly) selectedQuery = it else allQuery = it },
-            label = { Text(if (selectedOnly) "Search selected apps" else "Search apps") },
+            label = { Text(if (selectedOnly) "Search selected" else "Search apps") },
             singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)
         )
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -427,8 +374,8 @@ private fun AppPickerDialog(
                         val ids = remember(filtered) { filtered.mapTo(mutableSetOf()) { it.id } }
                         val allSelected = selection.containsAll(ids)
                         val label = when {
-                            query.isEmpty() && allSelected -> "Deselect all apps"
-                            query.isEmpty() -> "Select all apps"
+                            query.isEmpty() && allSelected -> "Deselect all"
+                            query.isEmpty() -> "Select all"
                             allSelected -> "Deselect search results"
                             else -> "Select search results"
                         }
@@ -499,7 +446,7 @@ private fun SitesDialog(
         }
         if (errorLine == 0) applySites(hosts)
     }, action) {
-        Caption("Enter one domain per line. Subdomains are included.")
+        Caption("One domain per line. Includes subdomains.")
         OutlinedTextField(input, {
             if (it.text != input.text) errorLine = 0
             input = it
@@ -507,16 +454,13 @@ private fun SitesDialog(
             isError = errorLine != 0,
             supportingText = if (errorLine != 0) ({ Text("Check the address on line $errorLine.") }) else null,
             modifier = Modifier.fillMaxWidth().focusRequester(focus), shape = RoundedCornerShape(14.dp))
-        Caption("Focus Lock reads visible addresses in supported browsers. A page may begin loading before the block appears.")
     }
 }
 
 @Composable
 private fun ScheduleDialog(activity: MainActivity, rule: Rule) {
     val repeating = rule.repeats()
-    val originalName = rule.name.orEmpty().takeUnless { repeating && it == DEFAULT_REPEAT_NAME }.orEmpty()
     val originalDuration = DurationInput.of(rule.requestedDuration().coerceIn(1, Rule.MAX_LOCK_MINUTES))
-    var name by rememberSaveable { mutableStateOf(originalName) }
     var preset by rememberSaveable { mutableStateOf(rule.days.takeIf { it in repeatDayPresets }) }
     var customDays by rememberSaveable { mutableStateOf(rule.days.takeUnless { it in repeatDayPresets }) }
     val days = preset ?: customDays ?: rule.days
@@ -533,7 +477,7 @@ private fun ScheduleDialog(activity: MainActivity, rule: Rule) {
         mutableLongStateOf(Instant.ofEpochMilli(firstAt).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay())
     }
     val date = LocalDate.ofEpochDay(dateDay)
-    val changed = name != originalName || if (repeating) {
+    val changed = if (repeating) {
         days != rule.days || startMinute != rule.startMinute || endMinute != rule.repeatEndMinute()
     } else {
         firstAt != rule.from || duration != originalDuration
@@ -544,13 +488,12 @@ private fun ScheduleDialog(activity: MainActivity, rule: Rule) {
         else activity.dismissSchedule()
     }
     FocusDialog(if (repeating) "Repeating lock" else "One-time lock", close, {
-        if (repeating) activity.saveRepeatingSchedule(rule, name, days, startMinute, endMinute)
-        else activity.saveOneTimeSchedule(rule, name, firstAt, duration)
+        if (repeating) activity.saveRepeatingSchedule(rule, days, startMinute, endMinute)
+        else activity.saveOneTimeSchedule(rule, firstAt, duration)
     }, "Save") {
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = dialogBodyHeight())
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (repeating) {
-                Text("Lock window", style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val overnight = endMinute <= startMinute
@@ -560,7 +503,6 @@ private fun ScheduleDialog(activity: MainActivity, rule: Rule) {
                     ScheduleTimeField("Ends at", activity.timeLabel(endMinute), Modifier.weight(1f).fillMaxHeight(),
                         nextDay = overnight) { timeField = "End time" }
                 }
-                Text("Starts on", style = MaterialTheme.typography.titleMedium)
                 ScheduleDayPresets(preset) { selection ->
                     if (selection == null && customDays == null) customDays = days
                     preset = selection
@@ -579,8 +521,6 @@ private fun ScheduleDialog(activity: MainActivity, rule: Rule) {
                 }
                 DurationFields(duration) { duration = it }
             }
-            OutlinedTextField(name, { name = it }, label = { Text("Schedule name (optional)") },
-                singleLine = true, modifier = Modifier.fillMaxWidth())
             if (rule.name != null) {
                 TextButton(onClick = { activity.deleteSchedule(rule) }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)

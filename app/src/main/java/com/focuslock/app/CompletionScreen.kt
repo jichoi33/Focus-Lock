@@ -32,16 +32,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun CompletionScreen(modes: Int, protectedMillis: Long, onDone: () -> Unit) {
+internal fun CompletionScreen(protectedMillis: Long, onDone: () -> Unit) {
     val headline = when {
         protectedMillis <= 0 -> "Nicely done."
         protectedMillis < Rule.MINUTE -> "Less than 1 min focused"
         else -> "${durationLabel((protectedMillis / Rule.MINUTE).toInt())} focused"
-    }
-    val modeLabel = when (modes) {
-        SessionCompletion.HARD -> "Hard Lock complete"
-        SessionCompletion.SOFT -> "Soft Lock complete"
-        else -> "Hard Lock and Soft Lock complete"
     }
     Box(
         Modifier.fillMaxSize().clipToBounds().focusRainbow().safeDrawingPadding(),
@@ -60,10 +55,6 @@ internal fun CompletionScreen(modes: Int, protectedMillis: Long, onDone: () -> U
                     Spacer(Modifier.height(12.dp))
                     Text(headline, Modifier.semantics { heading() },
                         style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(6.dp))
-                    Text(modeLabel, style = MaterialTheme.typography.labelLarge, color = rainbowAccent(),
-                        textAlign = TextAlign.Center)
-
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -117,5 +108,5 @@ private fun CompletionMark() {
 @Preview(showBackground = true, widthDp = 390, heightDp = 740)
 @Composable
 private fun CompletionPreview() {
-    FocusTheme { CompletionScreen(SessionCompletion.HARD, 45 * Rule.MINUTE) {} }
+    FocusTheme { CompletionScreen(45 * Rule.MINUTE) {} }
 }

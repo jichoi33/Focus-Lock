@@ -9,45 +9,16 @@ import java.util.regex.Pattern;
 
 final class BlockRules {
     static final String SAMSUNG_INTERNET = "com.sec.android.app.sbrowser";
+    static final String GEMINI = "com.google.android.apps.bard";
+    static final String GOOGLE = "com.google.android.googlequicksearchbox";
     private static final Pattern DISPLAY_PADDING = Pattern.compile("^[\\s\\p{Cf}]+|[\\s\\p{Cf}]+$");
 
     private BlockRules() {}
 
     static boolean appBlocked(String id, boolean allowlist, Set<String> selection, Set<String> essentials) {
-        return !id.isEmpty() && !essentials.contains(id)
-                && (allowlist != selection.contains(id));
-    }
-
-    static String hostedApp(String owner, String activity) {
-        if ("com.google.android.googlequicksearchbox".equals(owner)
-                && "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity".equals(activity)) {
-            return "com.google.android.apps.bard";
-        }
-        return null;
-    }
-
-    static final class HostedWindow {
-        private int id = -1;
-        private String owner = "";
-        private String app = "";
-
-        void recognize(int window, String host, String selectedApp) {
-            id = window;
-            owner = host;
-            app = selectedApp;
-        }
-
-        boolean matches(int window, String host) {
-            return id >= 0 && window == id && owner.equals(host);
-        }
-
-        void forget(int window) {
-            if (window == id) id = -1;
-        }
-
-        void refresh(boolean allowlist, Set<String> selection) {
-            if (!allowlist || !selection.contains(app)) id = -1;
-        }
+        if (id.isEmpty() || essentials.contains(id)) return false;
+        if (allowlist && GOOGLE.equals(id) && selection.contains(GEMINI)) return false;
+        return allowlist != selection.contains(id);
     }
 
     static boolean customTabActivity(String name) {

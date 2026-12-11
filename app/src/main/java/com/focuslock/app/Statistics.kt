@@ -58,6 +58,7 @@ private fun focusTime(millis: Long): String {
 internal fun StatisticsDialog(activity: MainActivity, mode: FocusMode, close: () -> Unit) {
     val history = remember(activity, mode) { FocusHistory(activity, mode == FocusMode.Soft) }
     var allTime by rememberSaveable(mode) { mutableStateOf(false) }
+    var historyOpen by rememberSaveable(mode) { mutableStateOf(false) }
     var shown by rememberSaveable(mode, allTime) { mutableStateOf(14) }
     val report by key(history, allTime) {
         val initial = remember { readStats(history, allTime) }
@@ -100,19 +101,21 @@ internal fun StatisticsDialog(activity: MainActivity, mode: FocusMode, close: ()
                 }
                 StatRow("Days with focus", if (allTime) report.activeDays.toString() else "${report.activeDays} of 7")
             }
-            Caption(if (allTime) "Daily average includes every day since the first recorded session." else "Daily average includes all seven days.")
             if (report.days.isNotEmpty()) {
-                Text("Daily history", style = MaterialTheme.typography.titleMedium)
+                ActionRow("Daily history", value = if (historyOpen) "Hide" else "Show") { historyOpen = !historyOpen }
+            }
+            if (historyOpen && report.days.isNotEmpty()) {
                 GroupCard {
                     report.days.asReversed().take(shown).forEachIndexed { index, day ->
                         if (index > 0) InsetDivider()
                         StatRow(day.date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)),
-                            "${focusTime(day.millis)}\n${day.sessions} ${if (day.sessions == 1L) "session" else "sessions"} started")
+                            "${focusTime(day.millis)}\n${day.sessions} ${if (day.sessions == 1L) "session" else "sessions"}")
                     }
                 }
                 if (report.days.size > shown) androidx.compose.material3.TextButton(onClick = { shown += 14 }) { Text("Show earlier days") }
             }
-            Caption(if (mode == FocusMode.Soft) "Protected time excludes tests and emergency breaks." else "Protected time excludes tests.")
+            if (historyOpen) Caption(if (mode == FocusMode.Soft) "Tests and breaks are excluded."
+                else "Tests are excluded.")
         }
     }
 }

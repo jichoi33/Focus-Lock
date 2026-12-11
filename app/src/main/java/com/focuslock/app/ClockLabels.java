@@ -7,12 +7,10 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 
 final class ClockLabels {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.ENGLISH);
-    private static final DateTimeFormatter WEEKDAY = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH);
     private static final DateTimeFormatter CLOCK_24 = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH);
     private static final DateTimeFormatter CLOCK_12 = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
 
@@ -30,26 +28,16 @@ final class ClockLabels {
         ZoneId zone = ZoneId.systemDefault();
         var end = Instant.ofEpochMilli(millis).atZone(zone);
         var today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate();
-        long days = ChronoUnit.DAYS.between(today, end.toLocalDate());
         String time = formatter(use24Hour).format(end);
-        if (days == 0) return action + " today at " + time;
-        if (days == 1) return action + " tomorrow at " + time;
-        if (days < 0) return action + " at " + dateTime(millis, use24Hour);
-        return action + " on " + WEEKDAY.format(end) + " at " + time + "\n" + days + " days from today";
+        if (today.equals(end.toLocalDate())) return action + " at " + time;
+        if (today.plusDays(1).equals(end.toLocalDate())) return action + " tomorrow at " + time;
+        return action + " on " + DATE.format(end) + " at " + time;
     }
 
     static long nextMidnight(long now) {
         ZoneId zone = ZoneId.systemDefault();
         return Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(1)
                 .atStartOfDay(zone).toInstant().toEpochMilli();
-    }
-
-    static String unlockTime(long millis, long now, boolean use24Hour) {
-        ZoneId zone = ZoneId.systemDefault();
-        var end = Instant.ofEpochMilli(millis).atZone(zone);
-        var today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate();
-        String time = formatter(use24Hour).format(end);
-        return end.toLocalDate().equals(today) ? time : DATE.format(end) + ", " + time;
     }
 
     static String dateTime(long millis, boolean use24Hour) {
