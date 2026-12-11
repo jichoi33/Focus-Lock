@@ -217,7 +217,7 @@ public final class SoftBlocker extends AccessibilityService {
         if (geminiSelected()) {
             if (android.os.Build.VERSION.SDK_INT >= 28 && type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
                     && (event.getWindowChanges() & AccessibilityEvent.WINDOWS_CHANGE_REMOVED) != 0) {
-                geminiWindows.forget(event.getWindowId());
+                geminiWindows.forget(event.getWindowId(), event.getEventTime());
             } else if (source != null && type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 if (BlockRules.GOOGLE.contentEquals(source)) recordGoogleActivity(event);
                 else if (launchers.contains(source.toString())) geminiWindows.leaveGemini();
@@ -414,6 +414,7 @@ public final class SoftBlocker extends AccessibilityService {
             geminiWindows.recordActivity(event.getWindowId(), activity, false, event.getEventTime());
             return;
         }
+        if (!googleEntryActivities.contains(activity) && geminiWindows.recordMenu(event.getWindowId(), activity, event.getEventTime())) return;
         if (activity.startsWith("android.") || !activity.contains(".")) return;
         try {
             getPackageManager().getActivityInfo(new ComponentName(BlockRules.GOOGLE, activity), 0);
@@ -444,16 +445,41 @@ public final class SoftBlocker extends AccessibilityService {
                 }
             }
             AccessibilityNodeInfo anchor = window.getAnchor();
-            if (anchor == null) return false;
-            try {
-                return BlockRules.GOOGLE.contentEquals(String.valueOf(anchor.getPackageName()))
-                        && geminiWindows.allows(windowId, anchor.getWindowId());
-            } finally {
-                anchor.recycle();
+            if (anchor != null) {
+                try {
+                    if (BlockRules.GOOGLE.contentEquals(String.valueOf(anchor.getPackageName()))
+                            && geminiWindows.allows(windowId, anchor.getWindowId())) return true;
+                } finally {
+                    anchor.recycle();
+                }
             }
+            if (geminiWindows.recordMenu(windowId, activity, SystemClock.uptimeMillis())) return true;
+            return popupOverGemini(window) && geminiWindows.recordPopup(windowId, activity);
         } finally {
             window.recycle();
         }
+    }
+
+    private boolean popupOverGemini(AccessibilityWindowInfo popup) {
+        Rect bounds = new Rect();
+        popup.getBoundsInScreen(bounds);
+        if (bounds.isEmpty()) return false;
+        List<AccessibilityWindowInfo> visible = getWindows();
+        try {
+            for (AccessibilityWindowInfo base : visible) {
+                if (!geminiWindows.foregroundGeminiIs(base.getId())
+                        || base.getType() != AccessibilityWindowInfo.TYPE_APPLICATION
+                        || base.getLayer() >= popup.getLayer()) continue;
+                if (android.os.Build.VERSION.SDK_INT >= 30 && base.getDisplayId() != popup.getDisplayId()) continue;
+                Rect baseBounds = new Rect();
+                base.getBoundsInScreen(baseBounds);
+                // An unanchored menu occupies part of the visible window beneath it.
+                return baseBounds.contains(bounds) && !obscures(popup, base);
+            }
+        } finally {
+            for (AccessibilityWindowInfo window : visible) window.recycle();
+        }
+        return false;
     }
 
     private long recheckUnknownCover(long now) {

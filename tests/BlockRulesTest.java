@@ -69,11 +69,34 @@ public final class BlockRulesTest {
         gemini.recordActivity(5, search, true, 8200);
         check(!gemini.allows(5, -1), "Google activity replaces Gemini even on the same window id");
         gemini.recordActivity(8, feature, false, 8300);
-        gemini.forget(8);
+        gemini.forget(8, 8310);
         check(!gemini.allows(8, -1), "a removed window id no longer grants access");
         gemini.recordActivity(9, main, false, 8400);
         gemini.clear();
         check(!gemini.allows(9, -1), "ending a session clears recognized windows");
+        gemini.recordActivity(10, main, false, 8500);
+        gemini.observeForeground(10, true, false);
+        check(gemini.recordMenu(11, "android.widget.PopupWindow", 8510), "overflow menu without a click event or anchor");
+        check(gemini.allows(11, -1), "unanchored Gemini menu stays visible");
+        gemini.observeForeground(11, true, false);
+        check(gemini.recordMenu(12, "com.google.android.libraries.onegoogle.accountmenu.AccountMenuActivity", 8530),
+                "profile menu can open from a foreground Gemini surface");
+        check(gemini.allows(12, -1), "profile menu remains available without a new click");
+        gemini.recordActivity(12, search, true, 8600);
+        check(!gemini.allows(12, -1), "Google Search supersedes the menu even on the same window");
+        check(!gemini.recordMenu(13, "android.app.AlertDialog", 8610), "a Google dialog cannot borrow a background Gemini window");
+        gemini.observeForeground(10, true, false);
+        check(gemini.recordPopup(14, "android.widget.FrameLayout"), "a floating menu inside the foreground Gemini bounds");
+        gemini.leaveGemini();
+        check(!gemini.allows(14, -1), "leaving Gemini revokes the floating menu");
+        check(!gemini.recordPopup(14, "android.widget.FrameLayout"), "separately opening an unrecognized Google window remains blocked");
+        gemini.observeForeground(10, true, false);
+        check(!gemini.recordPopup(12, "android.widget.FrameLayout"), "standalone Google remains blocked even if floating");
+        gemini.forget(10, 8630);
+        check(gemini.recordMenu(15, "android.app.AlertDialog", 8670), "a modal menu can obscure its origin");
+        gemini.observeForeground(15, true, false);
+        gemini.forget(15, 8700);
+        check(!gemini.recordMenu(16, "android.app.AlertDialog", 9800), "old Gemini windows cannot authorize a menu");
         Set<String> selected = Collections.singleton("com.example.study");
         Set<String> essential = Collections.singleton("com.example.home");
         check(!BlockRules.appBlocked("com.example.study", true, selected, essential),

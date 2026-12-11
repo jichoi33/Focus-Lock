@@ -26,29 +26,65 @@ final class BlockRules {
         private static final String GEMINI_ACTIVITY_PREFIX =
                 "com.google.android.apps.search.assistant.surfaces.voice.robin.";
         private static final long HANDOFF_MS = 2500L;
-        private record Surface(String activity, boolean gemini, boolean companion) {}
+        private static final long MENU_TRANSITION_MS = 1000L;
+        private enum Kind { GEMINI, GOOGLE, COMPANION, POPUP }
+        private record Surface(String activity, Kind kind) {
+            boolean allowed() { return kind != Kind.GOOGLE; }
+        }
         private final Map<Integer, Surface> windows = new HashMap<>();
         private int foregroundGemini = -1;
         private long lastGeminiClick = -1L;
+        private long geminiWindowHiddenAt = -1L;
 
         static boolean geminiActivity(String className) {
             return className.startsWith(GEMINI_ACTIVITY_PREFIX) && className.endsWith("Activity");
         }
 
+        static boolean menuClass(String name) {
+            return name.equals("android.widget.PopupWindow")
+                    || name.endsWith(".PopupDecorView") || name.endsWith(".ListPopupWindow")
+                    || name.equals("android.app.Dialog") || name.endsWith(".AlertDialog")
+                    || name.equals("androidx.compose.ui.window.PopupLayout")
+                    || name.equals("androidx.compose.ui.window.DialogWrapper")
+                    || name.startsWith("com.google.android.libraries.onegoogle.accountmenu.");
+        }
+
+        boolean recordMenu(int window, String className, long now) {
+            // A modal menu can hide its underlying Gemini window from accessibility.
+            boolean openingMenu = geminiWindowHiddenAt >= 0 && now >= geminiWindowHiddenAt
+                    && now - geminiWindowHiddenAt <= MENU_TRANSITION_MS;
+            return menuClass(className) && (foregroundGemini >= 0 || openingMenu) && addPopup(window, className);
+        }
+
+        boolean recordPopup(int window, String className) {
+            return foregroundGemini >= 0 && addPopup(window, className);
+        }
+
+        private boolean addPopup(int window, String className) {
+            if (window < 0 || windows.containsKey(window)) return false;
+            windows.put(window, new Surface(className, Kind.POPUP));
+            geminiWindowHiddenAt = -1L;
+            return true;
+        }
+
+        boolean foregroundGeminiIs(int window) {
+            return window >= 0 && window == foregroundGemini;
+        }
+
         void recordActivity(int window, String activity, boolean standalone, long now) {
             if (window < 0) return;
             if (geminiActivity(activity)) {
-                windows.put(window, new Surface(activity, true, false));
+                windows.put(window, new Surface(activity, Kind.GEMINI));
                 lastGeminiClick = -1L;
                 return;
             }
             Surface previous = windows.get(window);
-            boolean keepCompanion = previous != null && previous.companion && previous.activity.equals(activity);
+            boolean keepCompanion = previous != null && previous.kind == Kind.COMPANION && previous.activity.equals(activity);
             boolean recentClick = lastGeminiClick >= 0 && now >= lastGeminiClick && now - lastGeminiClick <= HANDOFF_MS;
             boolean companion = !standalone && (keepCompanion || recentClick);
             if (!companion) leaveGemini();
             lastGeminiClick = -1L;
-            windows.put(window, new Surface(activity, false, companion));
+            windows.put(window, new Surface(activity, companion ? Kind.COMPANION : Kind.GOOGLE));
         }
 
         void observeForeground(int window, boolean allowed, boolean geminiApp) {
@@ -56,7 +92,9 @@ final class BlockRules {
                 leaveGemini();
                 return;
             }
-            foregroundGemini = geminiApp || isGemini(window) ? window : -1;
+            Surface surface = windows.get(window);
+            boolean gemini = surface != null && (surface.kind == Kind.GEMINI || surface.kind == Kind.POPUP);
+            foregroundGemini = geminiApp || gemini ? window : -1;
         }
 
         void clicked(int window, long now) {
@@ -65,24 +103,28 @@ final class BlockRules {
 
         boolean allows(int window, int attachedTo) {
             Surface surface = windows.get(window);
-            if (surface != null) return surface.gemini || surface.companion;
+            if (surface != null) return surface.allowed();
             Surface parent = windows.get(attachedTo);
-            return parent != null && (parent.gemini || parent.companion);
+            return parent != null && parent.allowed();
         }
 
         boolean recognized(int window) {
             return windows.containsKey(window);
         }
 
-        void forget(int window) {
+        void forget(int window, long now) {
             windows.remove(window);
-            if (window == foregroundGemini) foregroundGemini = -1;
+            if (foregroundGeminiIs(window)) {
+                foregroundGemini = -1;
+                geminiWindowHiddenAt = now;
+            }
         }
 
         void leaveGemini() {
             foregroundGemini = -1;
+            geminiWindowHiddenAt = -1L;
             lastGeminiClick = -1L;
-            windows.values().removeIf(surface -> surface.companion);
+            windows.values().removeIf(surface -> surface.kind == Kind.COMPANION || surface.kind == Kind.POPUP);
         }
 
         void clear() {
@@ -90,10 +132,6 @@ final class BlockRules {
             windows.clear();
         }
 
-        private boolean isGemini(int window) {
-            Surface surface = windows.get(window);
-            return surface != null && surface.gemini;
-        }
     }
 
     static boolean customTabActivity(String name) {
