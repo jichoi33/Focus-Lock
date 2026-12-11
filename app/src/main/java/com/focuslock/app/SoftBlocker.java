@@ -3,12 +3,14 @@ package com.focuslock.app;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.KeyguardManager;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
@@ -80,6 +82,8 @@ public final class SoftBlocker extends AccessibilityService {
     private SoftStore.Session test;
     private Set<String> detectedBrowsers;
     private Set<String> essentials;
+    private Set<String> launchers;
+    private final Set<String> googleEntryActivities = new HashSet<>();
     private KeyguardManager keyguard;
     private WindowManager windows;
     private BlockCover cover;
@@ -182,6 +186,10 @@ public final class SoftBlocker extends AccessibilityService {
         if (!currentSession.equals(sessionKey) || !geminiSelected()) geminiWindows.clear();
         sessionKey = currentSession;
         essentials = AppCatalog.essentials(this);
+        if (geminiSelected()) {
+            launchers = AppCatalog.homeApps(getPackageManager());
+            readGoogleEntryActivities();
+        }
         if (session.allowlist) AppCatalog.addAllowlistTools(this, essentials);
         boolean inspectBrowsers = session.allowlist ? session.allowBrowserTabs : !session.sites.isEmpty();
         detectedBrowsers = inspectBrowsers ? AppCatalog.browsers(this, session.allowlist) : java.util.Collections.emptySet();
@@ -210,9 +218,12 @@ public final class SoftBlocker extends AccessibilityService {
             if (android.os.Build.VERSION.SDK_INT >= 28 && type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
                     && (event.getWindowChanges() & AccessibilityEvent.WINDOWS_CHANGE_REMOVED) != 0) {
                 geminiWindows.forget(event.getWindowId());
-            } else if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && source != null
-                    && BlockRules.GOOGLE.contentEquals(source)) {
-                recordGoogleActivity(event);
+            } else if (source != null && type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                if (BlockRules.GOOGLE.contentEquals(source)) recordGoogleActivity(event);
+                else if (launchers.contains(source.toString())) geminiWindows.leaveGemini();
+            } else if (source != null && type == AccessibilityEvent.TYPE_VIEW_CLICKED
+                    && (BlockRules.GOOGLE.contentEquals(source) || BlockRules.GEMINI.contentEquals(source))) {
+                geminiWindows.clicked(event.getWindowId(), event.getEventTime());
             }
         }
         // A custom tab can hide its toolbar on scroll. Its activity still owns the same window.
@@ -301,15 +312,25 @@ public final class SoftBlocker extends AccessibilityService {
             String title = null;
             String reason = "";
             boolean site = false;
-            boolean googleHost = BlockRules.GOOGLE.equals(id) && geminiSelected();
+            boolean geminiEnabled = geminiSelected();
+            boolean geminiApp = BlockRules.GEMINI.equals(id);
+            boolean googleHost = BlockRules.GOOGLE.equals(id) && geminiEnabled;
+            boolean geminiSurface = googleHost && allowedGeminiSurface(root);
+            if (geminiEnabled) {
+                // The Google activity event can arrive after the window first becomes visible.
+                if (!googleHost || geminiSurface || geminiWindows.recognized(windowId)) {
+                    geminiWindows.observeForeground(windowId, geminiSurface || geminiApp, geminiApp);
+                }
+            }
             if (BlockRules.appBlocked(id, session.allowlist, session.apps, essentials)
-                    && !allowedSurface(root, id, googleHost)) {
+                    && !geminiSurface
+                    && !(!googleHost && session.allowlist && session.allowBrowserTabs && browser(id) && customTab(root, id))) {
                 title = appBlockTitle(id);
             } else if (!session.allowlist && !session.sites.isEmpty() && browser(id)) {
                 site = true;
                 Address address = browserAddress(root, id);
                 boolean alreadyCovered = cover != null && windowId == coveredWindowId
-                        && cover.previous.getVisibility() == View.VISIBLE;
+                        && cover.website;
                 if (address == Address.EDITING) {
                     // Text typed in the address bar is neither a page nor a strict-mode failure.
                     navigation.reset();
@@ -335,7 +356,7 @@ public final class SoftBlocker extends AccessibilityService {
             }
             if (title != null) {
                 // Keep a test cover available long enough to use its End test action.
-                boolean autoReturn = !site && !session.test;
+                boolean autoReturn = !session.test;
                 if (!autoReturn) appReturn.reset();
                 long remaining = Long.MAX_VALUE;
                 if (autoReturn) {
@@ -374,29 +395,41 @@ public final class SoftBlocker extends AccessibilityService {
                 && !session.apps.contains(BlockRules.GOOGLE);
     }
 
+    private void readGoogleEntryActivities() {
+        googleEntryActivities.clear();
+        Intent app = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setPackage(BlockRules.GOOGLE);
+        for (ResolveInfo entry : getPackageManager().queryIntentActivities(app, 0)) {
+            googleEntryActivities.add(entry.activityInfo.name);
+            if (entry.activityInfo.targetActivity != null) googleEntryActivities.add(entry.activityInfo.targetActivity);
+        }
+        googleEntryActivities.add(BlockRules.GOOGLE + ".SearchActivity");
+    }
+
     private void recordGoogleActivity(AccessibilityEvent event) {
         CharSequence name = event.getClassName();
         if (name == null) return;
-        String className = name.toString();
-        if (BlockRules.GeminiWindows.geminiActivity(className)) {
-            geminiWindows.recordActivity(event.getWindowId(), true);
+        String activity = name.toString();
+        if (BlockRules.GeminiWindows.geminiActivity(activity)) {
+            geminiWindows.recordActivity(event.getWindowId(), activity, false, event.getEventTime());
             return;
         }
-        if (className.startsWith("android.") || !className.contains(".")) return;
+        if (activity.startsWith("android.") || !activity.contains(".")) return;
         try {
-            getPackageManager().getActivityInfo(new ComponentName(BlockRules.GOOGLE, className), 0);
-            geminiWindows.recordActivity(event.getWindowId(), false);
+            getPackageManager().getActivityInfo(new ComponentName(BlockRules.GOOGLE, activity), 0);
+            geminiWindows.recordActivity(event.getWindowId(), activity,
+                    googleEntryActivities.contains(activity), event.getEventTime());
         } catch (PackageManager.NameNotFoundException ignored) {
             // A dialog or view event does not replace the activity associated with the window.
         }
     }
 
-    private boolean allowedSurface(AccessibilityNodeInfo root, String id, boolean googleHost) {
-        if (!googleHost) return session.allowlist && session.allowBrowserTabs && browser(id) && customTab(root, id);
+    private boolean allowedGeminiSurface(AccessibilityNodeInfo root) {
         int windowId = root.getWindowId();
         if (geminiWindows.recognized(windowId)) return geminiWindows.allows(windowId, -1);
-        if (BlockRules.GeminiWindows.geminiActivity(String.valueOf(root.getClassName()))) {
-            geminiWindows.recordActivity(windowId, true);
+        String activity = String.valueOf(root.getClassName());
+        if (BlockRules.GeminiWindows.geminiActivity(activity)) {
+            geminiWindows.recordActivity(windowId, activity, false, SystemClock.uptimeMillis());
             return true;
         }
         AccessibilityWindowInfo window = root.getWindow();
@@ -626,23 +659,21 @@ public final class SoftBlocker extends AccessibilityService {
             coveredWindowId = windowId;
             layout.requestFocus();
         } catch (WindowManager.BadTokenException unavailable) {
-            performGlobalAction(GLOBAL_ACTION_HOME);
-        }
-    }
-
-    private void leaveCover(int action) {
-        if (action == GLOBAL_ACTION_HOME) {
-            scheduleCoverCheck(returnHome() ? NAVIGATION_SETTLE_MS : 0);
-        } else {
-            // Back must reach the browser. The focusable cover consumes it otherwise.
-            detachCover();
-            scheduleCoverCheck(performGlobalAction(action) ? NAVIGATION_SETTLE_MS : 0);
+            returnHome();
         }
     }
 
     private boolean returnHome() {
+        if (!performGlobalAction(GLOBAL_ACTION_HOME)) {
+            try {
+                startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                return false;
+            }
+        }
         appReturn.markAttempted();
-        if (!performGlobalAction(GLOBAL_ACTION_HOME)) return false;
+        geminiWindows.leaveGemini();
         detachCover();
         return true;
     }
@@ -708,10 +739,8 @@ public final class SoftBlocker extends AccessibilityService {
         private final TextView heading;
         private final TextView deadline;
         private final TextView detail;
-        private final Button previous;
-        private final Button home;
         private final Button stopTest;
-        private Button primary;
+        private boolean website;
         private String appPackage;
         private String appTitle;
 
@@ -741,8 +770,7 @@ public final class SoftBlocker extends AccessibilityService {
             detail = addText(15, 8);
 
             stopTest = addButton("End test", SoftBlocker::endTest, 24);
-            previous = addButton("Go back", () -> leaveCover(GLOBAL_ACTION_BACK), 8);
-            home = addButton("Go Home", () -> leaveCover(GLOBAL_ACTION_HOME), 8);
+            updateAppearance(getResources().getConfiguration());
         }
 
         void updateMessage(String title, String reason, String until, boolean site, boolean testing) {
@@ -752,12 +780,7 @@ public final class SoftBlocker extends AccessibilityService {
             updateText(detail, testing ? (reason.isEmpty() ? "Soft Lock test" : "Soft Lock test\n" + reason) : reason);
             detail.setVisibility(detail.length() == 0 ? GONE : VISIBLE);
             stopTest.setVisibility(testing ? VISIBLE : GONE);
-            previous.setVisibility(site ? VISIBLE : GONE);
-            Button nextPrimary = testing ? stopTest : site ? previous : home;
-            if (primary != nextPrimary) {
-                primary = nextPrimary;
-                updateAppearance(getResources().getConfiguration());
-            }
+            website = site;
         }
 
         void updateAppearance(Configuration configuration) {
@@ -767,22 +790,17 @@ public final class SoftBlocker extends AccessibilityService {
             heading.setTextColor(dark ? 0xfff1f4fb : 0xff171b25);
             deadline.setTextColor(dark ? 0xffa9c7ff : 0xff173f87);
             detail.setTextColor(dark ? 0xffbbc4d5 : 0xff555e70);
-            for (Button button : Arrays.asList(stopTest, previous, home)) {
-                boolean emphasized = button == primary;
-                int text = emphasized ? (dark ? 0xff102e62 : 0xffffffff) : (dark ? 0xffd5e4ff : 0xff173f87);
-                int fill = emphasized ? (dark ? 0xffa9c7ff : 0xff1659cd) : (dark ? 0xff243a5f : 0xffe9f1ff);
-                GradientDrawable shape = new GradientDrawable();
-                shape.setColor(fill);
-                shape.setCornerRadius(dp(16));
-                button.setTextColor(text);
-                button.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x33ffffff : 0x26000000),
-                        shape, null));
-            }
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(dark ? 0xffa9c7ff : 0xff1659cd);
+            shape.setCornerRadius(dp(16));
+            stopTest.setTextColor(dark ? 0xff102e62 : 0xffffffff);
+            stopTest.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x33ffffff : 0x26000000),
+                    shape, null));
         }
 
         @Override public boolean dispatchKeyEvent(KeyEvent event) {
             if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-                if (event.getAction() == KeyEvent.ACTION_UP) leaveCover(GLOBAL_ACTION_HOME);
+                if (event.getAction() == KeyEvent.ACTION_UP) scheduleCoverCheck(returnHome() ? NAVIGATION_SETTLE_MS : 0);
                 return true;
             }
             // Let the user navigate overlay buttons with a hardware keyboard.

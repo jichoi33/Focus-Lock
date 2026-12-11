@@ -24,21 +24,50 @@ final class BlockRules {
 
     static final class GeminiWindows {
         private static final String GEMINI_ACTIVITY_PREFIX =
-                "com.google.android.apps.search.assistant.surfaces.voice.robin.main.";
-        private final Map<Integer, Boolean> windows = new HashMap<>();
+                "com.google.android.apps.search.assistant.surfaces.voice.robin.";
+        private static final long HANDOFF_MS = 2500L;
+        private record Surface(String activity, boolean gemini, boolean companion) {}
+        private final Map<Integer, Surface> windows = new HashMap<>();
+        private int foregroundGemini = -1;
+        private long lastGeminiClick = -1L;
 
         static boolean geminiActivity(String className) {
             return className.startsWith(GEMINI_ACTIVITY_PREFIX) && className.endsWith("Activity");
         }
 
-        void recordActivity(int window, boolean gemini) {
-            if (window >= 0) windows.put(window, gemini);
+        void recordActivity(int window, String activity, boolean standalone, long now) {
+            if (window < 0) return;
+            if (geminiActivity(activity)) {
+                windows.put(window, new Surface(activity, true, false));
+                lastGeminiClick = -1L;
+                return;
+            }
+            Surface previous = windows.get(window);
+            boolean keepCompanion = previous != null && previous.companion && previous.activity.equals(activity);
+            boolean recentClick = lastGeminiClick >= 0 && now >= lastGeminiClick && now - lastGeminiClick <= HANDOFF_MS;
+            boolean companion = !standalone && (keepCompanion || recentClick);
+            if (!companion) leaveGemini();
+            lastGeminiClick = -1L;
+            windows.put(window, new Surface(activity, false, companion));
+        }
+
+        void observeForeground(int window, boolean allowed, boolean geminiApp) {
+            if (!allowed) {
+                leaveGemini();
+                return;
+            }
+            foregroundGemini = geminiApp || isGemini(window) ? window : -1;
+        }
+
+        void clicked(int window, long now) {
+            if (window >= 0 && window == foregroundGemini) lastGeminiClick = now;
         }
 
         boolean allows(int window, int attachedTo) {
-            Boolean gemini = windows.get(window);
-            if (gemini != null) return gemini;
-            return Boolean.TRUE.equals(windows.get(attachedTo));
+            Surface surface = windows.get(window);
+            if (surface != null) return surface.gemini || surface.companion;
+            Surface parent = windows.get(attachedTo);
+            return parent != null && (parent.gemini || parent.companion);
         }
 
         boolean recognized(int window) {
@@ -47,10 +76,23 @@ final class BlockRules {
 
         void forget(int window) {
             windows.remove(window);
+            if (window == foregroundGemini) foregroundGemini = -1;
+        }
+
+        void leaveGemini() {
+            foregroundGemini = -1;
+            lastGeminiClick = -1L;
+            windows.values().removeIf(surface -> surface.companion);
         }
 
         void clear() {
+            leaveGemini();
             windows.clear();
+        }
+
+        private boolean isGemini(int window) {
+            Surface surface = windows.get(window);
+            return surface != null && surface.gemini;
         }
     }
 
