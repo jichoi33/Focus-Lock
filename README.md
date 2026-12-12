@@ -19,6 +19,8 @@
 
 Focus Lock opens on **Soft Lock**. Swipe right across the timer to switch to **Hard Lock** and left to return. You can also tap either tab. Switching views leaves both timers and any running locks unchanged.
 
+Soft Lock opens on a sunrise over water. Hard Lock shows a moonlit mountain valley. As a session progresses, the light and the position of the sun or moon change. The countdown gives the exact time remaining. On short screens the landscape makes room for the controls.
+
 | Mode | What it does | What Android needs |
 | --- | --- | --- |
 | **Hard Lock** | Returns the phone to the Android lock screen if you unlock it during a session. Start a timer or set a one-time or repeating schedule. | A PIN, pattern, or password and device admin access. Scheduled locks need permission for alarms and reminders. |
@@ -67,7 +69,7 @@ Tap an inactive schedule to edit it, or use its switch to turn it on or off. If 
 
 ### Emergency breaks
 
-Emergency breaks let you pause Soft Lock temporarily while its countdown continues. Configure the duration and number of breaks in Focus Lock settings before starting. Your break allowance refills at midnight in your device’s time zone. Soft Lock sessions on the same day share the allowance. Unused breaks do not carry over.
+Emergency breaks let you pause Soft Lock temporarily while its countdown continues. Before starting, open **Settings → Emergency breaks**. Scroll to choose 1 to 60 minutes per break and 1 to 20 breaks per day, then tap **Save**. You can still view those settings while Soft Lock is active. Your break allowance refills at midnight in your device’s time zone. Soft Lock sessions on the same day share the allowance. Unused breaks do not carry over.
 
 Open **Emergency break** in the app or expanded notification. Check the available time and remaining allowance, then confirm **Take break**. Hard Lock prevents starting a break while it is enforced. Choose **Resume** in the app or notification to end a break early. The break still counts and the original session deadline stays the same.
 
@@ -128,9 +130,9 @@ Use **JDK 17 or 21** and **Android SDK 35**. Open the project in Android Studio 
 
 Run the standalone Java regression tests with `bash tests/run.sh` on JDK 17 or later.
 
-To check swipes and rotation, install the APK on a fresh, unlocked phone emulator with no active locks. Run `python3 tests/android_smoke.py emulator-5554` with the serial from `adb devices`. The test opens the time editor, rotates the screen, cancels the edit and restores the emulator’s rotation settings.
+To check swipes and rotation, install the APK on a fresh, unlocked phone emulator with no active locks. Run `python3 tests/android_smoke.py emulator-5554` with the serial from `adb devices`. The test opens the time editor, rotates the screen, cancels the edit and restores the emulator’s rotation settings. Add `--editors` to check the emergency break wheels and fixed minutes at 24 hours. Use `--capture <directory>` to save screenshots from the run.
 
-The two celebration landscapes are bundled as WebP files. Jetpack Compose draws the animated effects on the device.
+Jetpack Compose draws the home landscapes on the device. At completion, the final lighting fades into one of two bundled WebP illustrations with animated effects. The timer uses a numeric subset of [Inter](https://github.com/rsms/inter) under the [SIL Open Font License](app/src/main/assets/licenses/Inter-OFL.txt).
 
 On Windows, use `gradlew.bat`. APKs are generated under `app/build/outputs/apk/`. The release build produces an unsigned APK. The application ID is `com.focuslock.app.preview18`.
 

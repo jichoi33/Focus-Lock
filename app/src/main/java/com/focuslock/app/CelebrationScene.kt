@@ -1,12 +1,22 @@
 package com.focuslock.app
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -34,6 +44,42 @@ private val gold = Color(0xFFFFCC75)
 @Composable
 internal fun CelebrationScene(result: CompletedLock, base: Color, side: Boolean, modifier: Modifier) {
     val motion = !LocalInspectionMode.current && ValueAnimator.areAnimatorsEnabled()
+    Box(modifier.clipToBounds()) {
+        CelebrationArt(result, base, side, motion)
+        if (motion) HorizonReveal(result.soft, base, side)
+    }
+}
+
+// Open from the last light of the same valley, then release the transient layer.
+// The title and Done action remain available during the entire reveal.
+@Composable
+private fun HorizonReveal(soft: Boolean, base: Color, side: Boolean) {
+    var finished by remember(soft) { mutableStateOf(false) }
+    if (finished) return
+    val transition = remember(soft) { Animatable(0f) }
+    val valley = remember { FocusLandscape(dark = true) }
+    LaunchedEffect(soft) {
+        transition.animateTo(1f, tween(1250))
+        finished = true
+    }
+    Spacer(Modifier.fillMaxSize().graphicsLayer {
+        val phase = transition.value
+        alpha = 1f - phase
+        scaleX = 1f + .12f * phase
+        scaleY = scaleX
+    }.drawWithCache {
+        val clear = base.copy(alpha = 0f)
+        val fade = if (side) Brush.horizontalGradient(.68f to clear, 1f to base)
+            else Brush.verticalGradient(.66f to clear, .94f to base, 1f to base)
+        onDrawBehind {
+            valley.paint(this, size.height * .18f, size.height * .62f, if (soft) 1f else 0f, 1f, 1f)
+            drawRect(fade)
+        }
+    })
+}
+
+@Composable
+private fun CelebrationArt(result: CompletedLock, base: Color, side: Boolean, motion: Boolean) {
     val clock = if (motion) rememberInfiniteTransition(label = "Celebration").animateFloat(
         initialValue = 0f, targetValue = 12f,
         animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing)), label = "Scene time"
@@ -41,7 +87,7 @@ internal fun CelebrationScene(result: CompletedLock, base: Color, side: Boolean,
     val soft = result.soft
     val picture = painterResource(result.artwork)
     Image(picture, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -.36f),
-        modifier = modifier.clipToBounds().drawWithCache {
+        modifier = Modifier.fillMaxSize().clipToBounds().drawWithCache {
             // Work in a 1000-unit viewport. Match the image crop so the light stays
             // on the sun and the water, including in landscape and split screen.
             val unit = size.width.coerceAtLeast(1f) / 1000f

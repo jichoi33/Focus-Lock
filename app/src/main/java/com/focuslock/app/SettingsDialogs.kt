@@ -13,8 +13,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+
+@Composable
+private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = FocusDesign.card, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(.6f))
+}
 
 @Composable
 internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close: () -> Unit) {
@@ -23,33 +37,33 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = height).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val b = state.breaks
-            Caption("Lock settings")
-            GroupCard {
+            Caption("Locks")
+            SettingsGroup {
                 ActionRow("Emergency breaks", icon = "Clock", value = if (b.enabled) "${b.limit} per day" else "Off") {
                     activity.sheet = Sheet.Breaks
                 }
-                InsetDivider()
+                SettingsDivider()
                 ActionRow("Schedule reminders", icon = "Calendar", onClick = activity::openScheduleReminderSettings)
                 state.notificationSetup?.let { missing ->
-                    InsetDivider()
+                    SettingsDivider()
                     ActionRow(missing.label, icon = "Lock") { activity.openNotificationSetup(missing) }
                 }
             }
             Caption("Celebrations")
-            GroupCard {
+            SettingsGroup {
                 ActionRow("Celebration on unlock", icon = "Check", value = if (activity.autoCelebration) "On" else "Off") {
                     activity.sheet = Sheet.Celebration
                 }
-                InsetDivider()
+                SettingsDivider()
                 ActionRow("Preview celebration", icon = "Play") { activity.sheet = Sheet.Preview }
             }
             Caption("Support")
-            GroupCard {
+            SettingsGroup {
                 ActionRow("Check for updates", icon = "Download") { activity.sheet = Sheet.Updates }
                 val soft = activity.mode == FocusMode.Soft
                 val active = if (soft) state.soft.active(SystemClock.elapsedRealtime()) else state.hard.active.isNotEmpty()
                 if (!active) {
-                    InsetDivider()
+                    SettingsDivider()
                     ActionRow("1-minute test", value = activity.mode.label) {
                         close()
                         if (soft) activity.startSoft(test = true) else activity.startHard(test = true)
@@ -57,7 +71,7 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
                 }
                 DiagnosticsRows(activity, state, Sheet.Settings)
                 if (!state.accessibility && Build.VERSION.SDK_INT >= 33 && soft) {
-                    InsetDivider()
+                    SettingsDivider()
                     ActionRow("Accessibility setup help") { activity.sheet = Sheet.AccessibilityHelp }
                 }
             }
@@ -71,14 +85,14 @@ internal fun DiagnosticsRows(activity: MainActivity, state: FocusSnapshot, origi
     val live = hasReport && SoftBlocker.liveReport()
     val now = SystemClock.elapsedRealtime()
     if (state.soft.active(now) && !state.soft.test && state.blockingConnected && !live && state.breaks.until <= now) {
-        InsetDivider()
+        SettingsDivider()
         ActionRow("Live diagnostics") {
             activity.diagnosticsOrigin = origin
             activity.sheet = Sheet.Diagnostics
         }
     }
     if (hasReport) {
-        InsetDivider()
+        SettingsDivider()
         ActionRow(if (live) "Live report" else "Test report") {
             activity.diagnosticsOrigin = origin
             activity.sheet = Sheet.Report
@@ -90,25 +104,44 @@ internal fun DiagnosticsRows(activity: MainActivity, state: FocusSnapshot, origi
 internal fun BreaksDialog(activity: MainActivity, state: FocusSnapshot, close: () -> Unit) {
     val b = state.breaks
     val locked = b.sessionEnd > 0 || state.soft.test
-    var enabled by remember { mutableStateOf(b.enabled) }
-    var minutes by remember { mutableStateOf(b.minutes.toString()) }
-    var uses by remember { mutableStateOf(b.limit.toString()) }
-    FocusDialog("Emergency breaks", close) {
-        Column(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = dialogBodyHeight()).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SwitchRow("Allow breaks", enabled, { enabled = it }, !locked)
-            if (enabled) {
-                val keyboard = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
-                OutlinedTextField(minutes, { if (it.length <= 2 && it.all(Char::isDigit)) minutes = it },
-                    label = { Text("Minutes per break") }, enabled = !locked, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(uses, { if (it.length <= 2 && it.all(Char::isDigit)) uses = it },
-                    label = { Text("Breaks per day") }, enabled = !locked, singleLine = true, keyboardOptions = keyboard, modifier = Modifier.fillMaxWidth())
+    var enabled by rememberSaveable(locked) { mutableStateOf(b.enabled) }
+    var minutes by rememberSaveable(locked) { mutableIntStateOf(b.minutes.coerceIn(1, 60)) }
+    var uses by rememberSaveable(locked) { mutableIntStateOf(b.limit.coerceIn(1, 20)) }
+    FocusDialog("Emergency breaks", close, onConfirm = {
+        if (locked) close() else activity.configureBreaks(enabled, minutes, uses)
+    }, confirmLabel = if (locked) "Done" else "Save", bottom = true) {
+        Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (locked) {
+                SettingsGroup {
+                    if (b.enabled) {
+                        BreakValue("Minutes per break", b.minutes.toString())
+                        SettingsDivider()
+                        BreakValue("Breaks per day", b.limit.toString())
+                    } else BreakValue("Allow breaks", "Off")
+                }
+                Caption("Editable after Soft Lock ends.")
+            } else {
+                SwitchRow("Allow breaks", enabled, { enabled = it })
+                if (enabled) {
+                    WheelLabels("Minutes per break", "Breaks per day")
+                    WheelRow(Modifier.widthIn(max = 320.dp)) { height ->
+                        NumberWheel("Minutes per break", minutes, 1..60, height,
+                            Modifier.weight(1f), Int::toString) { minutes = it }
+                        NumberWheel("Breaks per day", uses, 1..20, height,
+                            Modifier.weight(1f), Int::toString) { uses = it }
+                    }
+                    Caption("Refills at midnight.")
+                }
             }
-            if (locked) Caption("Editable after Soft Lock ends.")
-            else if (enabled) Caption("Refills at midnight.")
         }
-        if (locked) PrimaryButton("Done", close)
-        else PrimaryButton("Save", { activity.configureBreaks(enabled, if (enabled) minutes.toIntOrNull() ?: 0 else b.minutes,
-            if (enabled) uses.toIntOrNull() ?: 0 else b.limit) })
+    }
+}
+
+@Composable
+private fun BreakValue(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.titleMedium)
     }
 }

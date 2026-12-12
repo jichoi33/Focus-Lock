@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.FilterChip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -64,10 +64,7 @@ internal fun StatisticsDialog(activity: MainActivity, initialMode: FocusMode, cl
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ModeControl(mode, { mode = it })
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !allTime, onClick = { allTime = false }, label = { Text("Last 7 days") })
-                FilterChip(selected = allTime, onClick = { allTime = true }, label = { Text("All time") })
-            }
+            ChoiceStrip(listOf("Last 7 days", "All time"), if (allTime) 1 else 0) { allTime = it == 1 }
             val report = current
             if (report == null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 28.dp))
@@ -81,22 +78,19 @@ internal fun StatisticsDialog(activity: MainActivity, initialMode: FocusMode, cl
             } else {
                 val first = report.days.first().date
                 val periodDays = if (allTime) (report.today.toEpochDay() - first.toEpochDay() + 1).coerceAtLeast(1) else 7L
-                TimerCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Caption("Protected time")
-                        TimerValue(focusTime(report.protectedMillis), size = 36)
-                        Text("Daily average  ${focusTime(report.protectedMillis / periodDays)}",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
+                Column(Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Caption("Protected time")
+                    TimerValue(focusTime(report.protectedMillis), size = 36, centered = true)
+                    Text("Daily average  ${focusTime(report.protectedMillis / periodDays)}",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center)
                 }
                 if (!allTime) FocusChart(report.days)
-                GroupCard {
+                Column {
                     StatRow("Sessions started", report.sessions.toString())
-                    InsetDivider()
-                    if (mode == FocusMode.Soft) {
-                        StatRow("Emergency breaks", report.breaks.toString())
-                        InsetDivider()
-                    }
+                    if (mode == FocusMode.Soft) StatRow("Emergency breaks", report.breaks.toString())
                     StatRow("Days with focus", if (allTime) report.activeDays.toString() else "${report.activeDays} of 7")
                 }
                 ActionRow("Daily history", value = if (historyOpen) "Hide" else "Show") { historyOpen = !historyOpen }
@@ -123,7 +117,7 @@ private fun DayStats.sessionCount() = "$sessions " + if (sessions == 1L) "sessio
 private fun FocusChart(days: List<DayStats>) {
     val peak = days.maxOf { it.millis }.coerceAtLeast(1)
     val colors = MaterialTheme.colorScheme
-    // Day identity survives the five-second refresh and never moves to another date at midnight.
+    // Day identity survives a history update and never moves to another date at midnight.
     var selectedDate by rememberSaveable { mutableStateOf<Long?>(null) }
     val detail = days.find { it.date.toEpochDay() == selectedDate }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -147,9 +141,9 @@ private fun FocusChart(days: List<DayStats>) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Box(Modifier.height(64.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.height(100.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                         val height = if (day.millis == 0L) 3.dp else
-                            (64 * day.millis.toFloat() / peak).dp.coerceAtLeast(5.dp)
+                            (100 * day.millis.toFloat() / peak).dp.coerceAtLeast(5.dp)
                         val color = when {
                             day.millis == 0L -> colors.outlineVariant
                             chosen || today -> colors.primary
@@ -182,7 +176,7 @@ private fun FocusChart(days: List<DayStats>) {
 @Composable
 private fun StatRow(label: String, value: String) {
     FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {

@@ -2,8 +2,9 @@ package com.focuslock.app
 
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,8 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-// The two equal gaps centre the clock above the controls. They collapse before the
-// page scrolls, so the buttons remain reachable in landscape and at large font sizes.
+// Let the lake occupy the larger gap. Both gaps collapse before the page needs to scroll.
 @Composable
 private fun TimerLayout(
     face: @Composable ColumnScope.() -> Unit,
@@ -28,20 +28,37 @@ private fun TimerLayout(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = maxHeight
+        val space = LocalLandscapeSpace.current
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .heightIn(min = height).padding(start = FocusDesign.gutter, end = FocusDesign.gutter, bottom = FocusDesign.gutter),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(Modifier.height(0.dp))
-            Column(Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            Spacer(Modifier.weight(.28f))
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 face()
             }
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FocusDesign.gap),
+            Spacer(Modifier.fillMaxWidth().weight(.72f).onGloballyPositioned {
+                space?.place(it.positionInRoot().y, it.size.height.toFloat())
+            })
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, content = controls)
         }
+    }
+}
+
+@Composable
+internal fun TimerOption(label: String, icon: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(FocusDesign.segment).clickable(role = Role.Button, onClick = onClick)
+        .heightIn(min = 50.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Symbol(icon, tint = colors.primary)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        Symbol("Chev", modifier = Modifier.size(17.dp), tint = colors.onSurfaceVariant)
     }
 }
 
@@ -56,11 +73,7 @@ internal fun SessionTimer(
             .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val total = duration.total
             if (total != null) TimerValue(durationLabel(total), size = 64, centered = true, accentSeconds = true)
-            val colors = MaterialTheme.colorScheme
-            Row(Modifier.padding(top = 12.dp)
-                .background(colors.surface.copy(.76f), FocusDesign.pill)
-                .border(1.dp, colors.outlineVariant.copy(.65f), FocusDesign.pill)
-                .padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.padding(top = 6.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Symbol("Edit", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(if (total == null) "Set time" else "Edit time", color = MaterialTheme.colorScheme.primary,
@@ -68,7 +81,7 @@ internal fun SessionTimer(
             }
         }
     }) {
-        if (option != null) GroupCard { ActionRow(option, icon = icon, onClick = open) }
+        if (option != null) TimerOption(option, icon, open)
         PrimaryButton(label, start)
         if (test != null) TextButton(onClick = test, modifier = Modifier.fillMaxWidth()) {
             Text("Try a 1-minute test")
@@ -97,7 +110,7 @@ internal fun RunningTimer(
                     value = SystemClock.elapsedRealtime()
                 }
             }
-            TimerValue(DurationLabels.remaining(end - time), size = 64, centered = true, accentSeconds = true, ink = ink)
+            TimerValue(DurationLabels.remaining(end - time), size = 64, centered = true, accentSeconds = true, ink = ink, ticking = true)
         }
         if (detail != null) Text(detail, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)

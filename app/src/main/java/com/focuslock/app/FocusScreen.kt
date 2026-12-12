@@ -5,7 +5,6 @@ package com.focuslock.app
 import android.os.SystemClock
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import kotlinx.coroutines.launch
@@ -14,6 +13,11 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.stateDescription
@@ -34,15 +38,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -80,7 +79,8 @@ internal fun FocusWorkspace(activity: MainActivity) {
             tween(FocusDesign.fadeMs), label = "Sheet backdrop")
         Box(Modifier.fillMaxSize().background(colors.background).blur(softness),
             contentAlignment = Alignment.TopCenter) {
-            HomeScene(pager, Modifier.matchParentSize())
+            val slots = remember { List(FocusMode.entries.size) { LandscapeSpace() } }
+            HomeScene(pager, slots, state, activity, !dialogOpen, Modifier.matchParentSize())
             Column(Modifier.safeDrawingPadding().imePadding().widthIn(max = 540.dp).fillMaxSize()) {
                 WorkspaceHeader(
                     Modifier.padding(start = FocusDesign.gutter, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -102,8 +102,10 @@ internal fun FocusWorkspace(activity: MainActivity) {
                         scaleX = 1f - 0.035f * distance
                         scaleY = scaleX
                     }) {
-                        if (FocusMode.entries[page] == FocusMode.Hard) HardWorkspace(activity, state)
-                        else SoftWorkspace(activity, state)
+                        CompositionLocalProvider(LocalLandscapeSpace provides slots[page]) {
+                            if (FocusMode.entries[page] == FocusMode.Hard) HardWorkspace(activity, state)
+                            else SoftWorkspace(activity, state)
+                        }
                     }
                 }
             }
@@ -148,18 +150,23 @@ internal fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifie
                          state: FocusSnapshot? = null, pager: PagerState? = null) {
     val colors = MaterialTheme.colorScheme
     val now = SystemClock.elapsedRealtime()
-    BoxWithConstraints(modifier.fillMaxWidth().background(colors.surfaceContainerHighest.copy(alpha = .75f), FocusDesign.card)
-        .padding(4.dp)) {
+    val dark = isSystemInDarkTheme()
+    val selectedFill = if (dark) Color(0xFFDEE9FF) else Color(0xFF203866)
+    val selectedInk = if (dark) Color(0xFF142646) else Color.White
+    BoxWithConstraints(modifier.fillMaxWidth().background(colors.surfaceContainerHighest, FocusDesign.card)
+        .padding(3.dp)) {
         val width = (maxWidth - 4.dp) / 2
         val offset = if (pager == null) animateDpAsState(if (mode == FocusMode.Hard) 0.dp else width + 4.dp,
             animationSpec = tween(FocusDesign.pageMs), label = "mode position") else null
+        val position = {
+            if (pager != null) (width + 4.dp) *
+                (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+            else requireNotNull(offset).value
+        }
         Box(Modifier.matchParentSize()) {
             Surface(Modifier.offset {
-                val dx = if (pager != null) (width + 4.dp) *
-                    (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
-                else requireNotNull(offset).value
-                IntOffset(dx.roundToPx(), 0)
-            }.width(width).fillMaxHeight(), color = colors.surface,
+                IntOffset(position().roundToPx(), 0)
+            }.width(width).fillMaxHeight(), color = selectedFill,
                 shape = FocusDesign.segment, shadowElevation = 2.dp) {}
         }
         Row(Modifier.fillMaxWidth().selectableGroup().height(IntrinsicSize.Min),
@@ -176,22 +183,40 @@ internal fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifie
                     active -> "Running"
                     else -> null
                 }
-                val ink by animateColorAsState(when {
+                val foreground = when {
+                    warning -> if (dark) Color(0xFFA0222D) else Color(0xFFFFCBC8)
+                    paused -> if (dark) Color(0xFF804300) else Color(0xFFFFD597)
+                    else -> selectedInk
+                }
+                val resting = when {
                     warning -> colors.error
                     paused -> breakColor()
-                    selected -> colors.primary
                     else -> colors.onSurfaceVariant
-                }, tween(FocusDesign.fadeMs), label = "mode label")
-                Row(Modifier.weight(1f).fillMaxHeight().clip(FocusDesign.segment)
+                }
+                // Both halves of a label stay readable when the thumb crosses it mid-drag.
+                // Expose one text node and one click target to accessibility services.
+                Box(Modifier.weight(1f).fillMaxHeight().clip(FocusDesign.segment)
                     .selectable(selected, role = Role.Tab, onClick = { onChange(item) })
                     .semantics { if (status != null) stateDescription = status }
-                    .heightIn(min = 48.dp).padding(vertical = 7.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
-                    if (active) Symbol(if (warning) "Alert" else if (paused) "Pause" else "Lock",
-                        modifier = Modifier.size(16.dp), tint = ink)
-                    Text(item.label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
-                        color = ink, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                    .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                    for (covered in listOf(false, true)) {
+                        val ink = if (covered) foreground else resting
+                        val semantics = if (covered) Modifier.clearAndSetSemantics {} else Modifier
+                        Row(Modifier.fillMaxWidth().then(semantics).drawWithContent {
+                            val start = position().toPx() - if (hard) 0f else (width + 4.dp).toPx()
+                            clipRect(left = start, right = start + width.toPx(),
+                                clipOp = if (covered) ClipOp.Intersect else ClipOp.Difference) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }.padding(vertical = 7.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+                            if (active) Symbol(if (warning) "Alert" else if (paused) "Pause" else "Lock",
+                                modifier = Modifier.size(16.dp), tint = ink)
+                            Text(item.label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+                                color = ink, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }
@@ -241,7 +266,7 @@ private fun HardWorkspace(activity: MainActivity, state: FocusSnapshot) {
                     TextButton(onClick = { extend() }) { Text(FocusService.EXTEND_LABEL) }
                 }
             }
-            GroupCard { ActionRow("Schedules", icon = "Calendar", onClick = activity::openSchedules) }
+            TimerOption("Schedules", "Calendar", activity::openSchedules)
         }
     } else {
         val needsSetup = !state.admin || !state.secure
@@ -319,14 +344,16 @@ private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean, en
         Column(Modifier.weight(1f).then(edit).padding(vertical = 14.dp, horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val time = if (rule.repeats()) {
-                val range = "${activity.timeLabel(rule.startMinute)} – ${activity.timeLabel(rule.repeatEndMinute())}"
-                if (rule.endsNextDay()) "$range (next day)" else range
+                "${activity.timeLabel(rule.startMinute)} – ${activity.timeLabel(rule.repeatEndMinute())}"
             } else activity.dateLabel(rule.from)
-            Text(time, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(time, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                color = if (rule.enabled && !ended) colors.onSurface else colors.onSurfaceVariant)
             if (!rule.name.isNullOrBlank() && rule.name != DEFAULT_REPEAT_NAME && rule.name != "One-time lock") {
                 Text(rule.name, style = MaterialTheme.typography.bodyMedium)
             }
-            Caption(if (rule.repeats()) repeatingDaysLabel(rule.days) else durationLabel(rule.requestedDuration()))
+            val days = if (rule.repeats()) repeatingDaysLabel(rule.days) else durationLabel(rule.requestedDuration())
+            Text(if (rule.repeats() && rule.endsNextDay()) "$days, ends next day" else days,
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
         when {
             active -> Text(if (enforced) "Active" else "Not running",
@@ -385,10 +412,7 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
 
 @Composable
 internal fun SoftPolicyCard(allowlist: Boolean, select: (Boolean) -> Unit) {
-    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = !allowlist, onClick = { select(false) }, label = { Text("Blocklist") })
-        FilterChip(selected = allowlist, onClick = { select(true) }, label = { Text("Allowlist") })
-    }
+    ChoiceStrip(listOf("Blocklist", "Allowlist"), if (allowlist) 1 else 0) { select(it == 1) }
     Caption(if (allowlist) "Use only selected apps." else "Block selected apps and websites.")
 }
 
@@ -424,38 +448,6 @@ internal fun SwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> 
 @Composable
 internal fun InsetDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp),
     color = MaterialTheme.colorScheme.outlineVariant)
-
-// Size the entire clock once per digit count. Seconds can change without shifting the layout.
-@Composable
-internal fun TimerValue(clock: String, modifier: Modifier = Modifier,
-                        size: Int = 44, centered: Boolean = false, accentSeconds: Boolean = false,
-                        ink: Color = MaterialTheme.colorScheme.onSurface) {
-    val measurer = rememberTextMeasurer()
-    BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart) {
-        val style = remember(clock.length, size, constraints.maxWidth, measurer, LocalDensity.current) {
-            val base = TextStyle(fontSize = size.sp, fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.028).em, fontFeatureSettings = "'tnum'")
-            val sample = "8".repeat(clock.length - 6) + ":88:88"
-            val width = measurer.measure(sample, base, softWrap = false).size.width.coerceAtLeast(1)
-            // Nonlinear accessibility font scaling means resizing sp once can still clip.
-            var scale = (constraints.maxWidth * 0.98f / width).coerceIn(0.1f, 1f)
-            while (scale > 0.1f && measurer.measure(sample, base.copy(fontSize = (size * scale).sp),
-                    softWrap = false).size.width > constraints.maxWidth) scale *= 0.96f
-            base.copy(fontSize = (size * scale).sp, lineHeight = (size * 1.2f * scale).sp)
-        }
-        val secondsColor = if (ink == MaterialTheme.colorScheme.onSurface) MaterialTheme.colorScheme.secondary else ink
-        val display = buildAnnotatedString {
-            append(clock)
-            if (accentSeconds) {
-                val separator = SpanStyle(color = secondsColor, fontWeight = FontWeight.Light)
-                addStyle(separator, clock.length - 6, clock.length - 5)
-                addStyle(separator, clock.length - 3, clock.length - 2)
-                addStyle(SpanStyle(color = secondsColor), clock.length - 2, clock.length)
-            }
-        }
-        Text(display, style = style, color = ink, maxLines = 1, softWrap = false)
-    }
-}
 
 @Preview(showBackground = true, widthDp = 412, heightDp = 780)
 @Composable

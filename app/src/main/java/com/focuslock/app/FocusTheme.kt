@@ -13,6 +13,10 @@ import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.VerticalPager
@@ -28,7 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.border
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -54,21 +62,21 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.text.TextStyle
 
 private val light = lightColorScheme(
-    primary = Color(0xFF124FBF), onPrimary = Color.White, secondary = Color(0xFF435F8F),
+    primary = Color(0xFF124FBF), onPrimary = Color.White, secondary = Color(0xFF465F87),
     primaryContainer = Color(0xFFE9F1FF), onPrimaryContainer = Color(0xFF173F87),
     background = Color(0xFFF4F6FA), onBackground = Color(0xFF142038),
     surface = Color.White, onSurface = Color(0xFF142038),
     surfaceVariant = Color(0xFFF1F3F8), onSurfaceVariant = Color(0xFF555E70),
-    surfaceContainer = Color(0xFFF6F7FA), surfaceContainerHighest = Color(0xFFD7E3F5),
+    surfaceContainer = Color(0xFFF6F7FA), surfaceContainerHighest = Color(0xFFDBE5F3),
     outline = Color(0xFF767F90), outlineVariant = Color(0xFFDBE1EB)
 )
 private val dark = darkColorScheme(
-    primary = Color(0xFFA9C7FF), onPrimary = Color(0xFF102E62), secondary = Color(0xFFA5BBDF),
+    primary = Color(0xFFA9C7FF), onPrimary = Color(0xFF102E62), secondary = Color(0xFFB1C5E4),
     primaryContainer = Color(0xFF243A5F), onPrimaryContainer = Color(0xFFD5E4FF),
     background = Color(0xFF101725), onBackground = Color(0xFFF1F2F5),
     surface = Color(0xFF192439), onSurface = Color(0xFFF1F2F5),
     surfaceVariant = Color(0xFF243047), onSurfaceVariant = Color(0xFFC3CEE4),
-    surfaceContainer = Color(0xFF1C283F), surfaceContainerHighest = Color(0xFF2C3954),
+    surfaceContainer = Color(0xFF1C283F), surfaceContainerHighest = Color(0xFF22324E),
     outline = Color(0xFF969EAC), outlineVariant = Color(0xFF374563)
 )
 private val focusType = Typography(
@@ -109,6 +117,7 @@ private enum class GlyphPath(val path: String) {
     Check("m5 12 4 4L19 6"),
     Clock("M12 7v5l3 2 M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0"),
     Chart("M4 20h16 M7 16v-4 M12 16V5 M17 16V8"),
+    Search("M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6"),
     Grid("M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"),
     Close("m6 6 12 12 M18 6 6 18")
 }
@@ -158,13 +167,7 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
     val hourStep = DurationLabels.stepFor(hours)
     val minimumMinutes = if (hours == 0) 1 else 0
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
-            for (label in listOf("Hours", "Minutes")) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                }
-            }
-        }
+        WheelLabels("Hours", "Minutes")
         WheelRow(Modifier.widthIn(max = 320.dp)) { rowHeight ->
             NumberWheel("Hours", hourStep, 0..DurationLabels.stepFor(Rule.MAX_LOCK_MINUTES / 60),
                 rowHeight, Modifier.weight(1f),
@@ -178,8 +181,12 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
                 Box(Modifier.weight(1f).height(rowHeight * 3).clearAndSetSemantics {
                     contentDescription = "Minutes fixed at zero"
                 }, contentAlignment = Alignment.Center) {
-                    Text("00", style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("00", style = MaterialTheme.typography.headlineLarge.copy(fontFamily = timerFace),
+                            fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
+                        Symbol("Lock", modifier = Modifier.padding(start = 5.dp).size(14.dp),
+                            tint = colors.onSurfaceVariant)
+                    }
                 }
             } else key(minimumMinutes) {
                 NumberWheel("Minutes", minutes, minimumMinutes..59, rowHeight,
@@ -199,14 +206,22 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
 }
 
 @Composable
+internal fun WheelLabels(first: String, second: String) {
+    Row(Modifier.widthIn(max = 320.dp).fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        for (label in listOf(first, second)) {
+            Text(label, Modifier.weight(1f), textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
 internal fun WheelRow(modifier: Modifier = Modifier, content: @Composable RowScope.(Dp) -> Unit) {
     val rowHeight = with(LocalDensity.current) { (42.sp.toDp() + 10.dp).coerceAtLeast(52.dp) }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val colors = MaterialTheme.colorScheme
         Spacer(Modifier.fillMaxWidth().height(rowHeight)
-            .background(Brush.verticalGradient(listOf(colors.primaryContainer, colors.primaryContainer.copy(.66f))),
-                FocusDesign.segment)
-            .border(1.dp, colors.primary.copy(.1f), FocusDesign.segment))
+            .background(colors.surfaceContainerHighest.copy(.82f), FocusDesign.segment))
         Row(Modifier.fillMaxWidth()) { content(rowHeight) }
     }
 }
@@ -242,7 +257,9 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
         }
     }
     val measurer = rememberTextMeasurer()
-    val face = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "'tnum'")
+    val numeric = remember(range, label) { format(range.first).all(Char::isDigit) }
+    val face = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "'tnum'",
+        fontFamily = if (numeric) timerFace else MaterialTheme.typography.headlineLarge.fontFamily)
     BoxWithConstraints(modifier) {
         // Size to the widest item once, including AM/PM and the three-digit hour values.
         val style = remember(measurer, face, range, label, constraints.maxWidth) {
@@ -260,7 +277,16 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
         }
         VerticalPager(
             state = pager,
-            modifier = Modifier.fillMaxWidth().height(rowHeight * 3).clearAndSetSemantics {
+            modifier = Modifier.fillMaxWidth().height(rowHeight * 3)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithCache {
+                    val mask = Brush.verticalGradient(0f to Color.Transparent, .23f to Color.Black,
+                        .77f to Color.Black, 1f to Color.Transparent)
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(mask, blendMode = BlendMode.DstIn)
+                    }
+                }.clearAndSetSemantics {
                 contentDescription = label
                 stateDescription = format(value)
                 if (range.first != range.last) {
@@ -274,7 +300,8 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
                 }
             },
             contentPadding = PaddingValues(vertical = rowHeight),
-            flingBehavior = PagerDefaults.flingBehavior(pager, pagerSnapDistance = PagerSnapDistance.atMost(12)),
+            flingBehavior = PagerDefaults.flingBehavior(pager, pagerSnapDistance = PagerSnapDistance.atMost(12),
+                snapAnimationSpec = spring(dampingRatio = 1f, stiffness = 540f)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) { index ->
             val selected = index == pager.currentPage
@@ -285,14 +312,14 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
                     modifier = Modifier.graphicsLayer {
                         val position = pager.getOffsetDistanceInPages(index).coerceIn(-1.5f, 1.5f)
                         val distance = abs(position)
-                        cameraDistance = 14f * density
-                        rotationX = -25f * position
-                        scaleX = 1f - .16f * distance
+                        cameraDistance = 18f * density
+                        rotationX = -34f * position
+                        scaleX = 1f - .17f * distance
                         scaleY = scaleX
-                        alpha = 1f - .33f * distance
+                        alpha = 1f - .25f * distance
                     },
                     style = style, maxLines = 1, softWrap = false,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (selected && !numeric) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selected) colors.primary else colors.onSurfaceVariant)
             }
         }
@@ -326,5 +353,27 @@ internal fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifie
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onPrimary)) {
         Text(label, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+@Composable
+internal fun ChoiceStrip(options: List<String>, selected: Int, onChange: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup()) {
+        options.forEachIndexed { index, label ->
+            val active = selected == index
+            Column(Modifier.weight(1f).fillMaxHeight()
+                .selectable(active, role = Role.RadioButton, onClick = { onChange(index) })
+                .heightIn(min = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.weight(1f).padding(vertical = 8.dp, horizontal = 3.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(label, color = if (active) colors.primary else colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                }
+                Box(Modifier.height(3.dp).fillMaxWidth().clip(FocusDesign.pill)
+                    .background(if (active) colors.primary else colors.outlineVariant.copy(.5f)))
+            }
+        }
     }
 }

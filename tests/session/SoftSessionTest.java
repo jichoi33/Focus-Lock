@@ -32,6 +32,7 @@ public final class SoftSessionTest {
         check(total(disconnected, 60) == 30, "exclude disconnected time");
         checkBreaks();
         checkRulesAndExtension();
+        checkSceneSpan();
         System.out.println("Soft Lock break, daily allowance and delayed history assertions passed");
     }
 
@@ -122,6 +123,29 @@ public final class SoftSessionTest {
         check(store.read().apps.equals(Set.of("social", "video")) &&
                 store.read().sites.equals(Set.of("example.org", "example.com")), "blocklist only grows");
         System.out.println("Session rules, saved drafts and duplicate extension checks passed");
+    }
+
+    private static void checkSceneSpan() {
+        Context disk = new Context();
+        SoftStore store = new SoftStore(disk);
+        SystemClock.now = 0;
+        store.start(END, Set.of("maps"), Set.of(), false, true, false);
+        long original = store.read().timer.elapsedEnd;
+        check(store.sceneSpan(store.read()) == END, "light starts with the original session length");
+        SystemClock.now = 30 * MINUTE;
+        store.rebase();
+        check(store.sceneSpan(store.read()) == END, "rebase retains elapsed part of the scene");
+        check(store.read().timer.elapsedEnd == original, "display cannot change enforcement");
+        check(store.extend(SoftExtension.ONE_DAY, store.sessionId(), original), "extend partway through");
+        store = new SoftStore(disk);
+        long full = END + Rule.DAY * MINUTE;
+        check(store.sceneSpan(store.read()) == full, "extension keeps the original start");
+        check(store.read().timer.elapsedEnd == original + Rule.DAY * MINUTE, "deadline after extension");
+        // Earlier releases only store the deadline budget.
+        disk.getSharedPreferences("soft_lock", 0).edit().remove("scene_span").apply();
+        check(store.sceneSpan(store.read()) == store.read().timer.budget, "legacy storage fallback");
+        check(store.read().timer.elapsedEnd == full, "legacy deadline is independent");
+        System.out.println("Light cycle metadata, rebasing, extension and upgrade fallback passed");
     }
 
     private static void check(boolean ok, String message) {

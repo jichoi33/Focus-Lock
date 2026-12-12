@@ -44,6 +44,17 @@ final class SoftStore {
 
     String sessionId() { return prefs.getString("session_id", "soft/legacy"); }
 
+    // Display metadata only. Replacing an elapsed deadline on extension or reboot can
+    // shrink its budget. Keep the scenery anchored to the whole session instead.
+    long sceneSpan(Session session) {
+        return session.test ? session.timer.budget : sceneSpan(session.timer);
+    }
+
+    private long sceneSpan(TimedDeadline timer) {
+        long fallback = timer.budget == Long.MAX_VALUE ? 0 : timer.budget;
+        return prefs.getLong("scene_span", fallback);
+    }
+
     void checkCompletion(SessionClock clock, SessionCompletion completion) {
         completion.checkSoft(clock, prefs.getLong("end", 0L), prefs.getLong("end_elapsed", 0L),
                 prefs.getInt("end_boot", -1), prefs.getString("session_id", null), prefs.getBoolean("allowlist", false));
@@ -89,6 +100,7 @@ final class SoftStore {
         Set<String> targets = new HashSet<>(apps);
         SharedPreferences.Editor edit = putDeadline(prefs.edit(), new SessionClock(context).start(duration))
                 .putBoolean("allowlist", allowlist)
+                .putLong("scene_span", duration)
                 .putString("session_id", "soft/" + java.util.UUID.randomUUID())
                 .putStringSet("apps", targets)
                 .putStringSet(allowlist ? "allow_apps" : "block_apps", new HashSet<>(targets));
@@ -122,7 +134,9 @@ final class SoftStore {
             return false;
         }
         long newEnd = extension.newEnd(current.elapsedEnd);
-        putDeadline(prefs.edit(), clock.start(newEnd - clock.elapsed)).apply();
+        long span = Math.max(sceneSpan(current), current.elapsedEnd - clock.elapsed);
+        putDeadline(prefs.edit(), clock.start(newEnd - clock.elapsed))
+                .putLong("scene_span", span + (newEnd - current.elapsedEnd)).apply();
         reconcilePolicy();
         return true;
     }

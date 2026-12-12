@@ -1,5 +1,6 @@
 """Run against a fresh, unlocked phone emulator with an installed release and no active locks."""
 import argparse
+from pathlib import Path
 import re
 import subprocess
 import time
@@ -13,6 +14,18 @@ def shell(*args):
     return subprocess.check_output(
         ["adb", "-s", serial, "shell", *map(str, args)], timeout=150, text=True
     ).strip()
+
+
+def capture(filename):
+    if output is None:
+        return
+    output.mkdir(parents=True, exist_ok=True)
+    screenshot = subprocess.check_output(
+        ["adb", "-s", serial, "exec-out", "screencap", "-p"], timeout=90
+    )
+    if not screenshot.startswith(bytes.fromhex("89504e470d0a1a0a")):
+        raise RuntimeError("No PNG received")
+    (output / (filename + ".png")).write_bytes(screenshot)
 
 
 def wait_for(*labels, rotation=None):
@@ -34,7 +47,7 @@ def wait_for(*labels, rotation=None):
 
 
 def center(nodes, label):
-    node = next(n for n in nodes if n.get("text") == label)
+    node = next(n for n in nodes if label in (n.get("text"), n.get("content-desc")))
     left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
     return (left + right) // 2, (top + bottom) // 2
 
@@ -52,6 +65,28 @@ def swipe(nodes, right):
     shell("input", "swipe", x - distance, y, x + distance, y, 1500)
 
 
+def check_editors(soft):
+    # On a fresh emulator the break quota is enabled and editable.
+    shell("input", "tap", *center(soft, "Settings"))
+    settings = wait_for("Settings", "Emergency breaks")
+    shell("input", "tap", *center(settings, "Emergency breaks"))
+    breaks = wait_for("Minutes per break", "Breaks per day", "Save")
+    sliders = [n for n in breaks if n.get("class") == "android.widget.SeekBar"]
+    assert {n.get("content-desc") for n in sliders} == {"Minutes per break", "Breaks per day"}
+    assert not any(n.get("class") == "android.widget.EditText" for n in breaks)
+    capture("breaks")
+    shell("input keyevent BACK")
+    wait_for("Settings", "Emergency breaks")
+    shell("input keyevent BACK")
+    soft = wait_for("24:00:00", "Edit time")
+    shell("input", "tap", *center(soft, "Edit time"))
+    wheel = wait_for("Duration", "Hours", "Minutes", "24-hour steps")
+    assert any(n.get("content-desc") == "Minutes fixed at zero" for n in wheel)
+    capture("duration-24h")
+    shell("input keyevent BACK")
+    print("Emergency break wheels and fixed minutes passed", flush=True)
+
+
 def run():
     if shell("getprop", "ro.kernel.qemu") != "1" and shell("getprop", "ro.boot.qemu") != "1":
         raise RuntimeError("Use an Android emulator")
@@ -62,14 +97,18 @@ def run():
         shell("settings put system user_rotation 0")
         shell("am", "start", "-n", ACTIVITY)
         soft = wait_for("24:00:00", "Edit time")
+        capture("soft")
         swipe(soft, True)
         hard = wait_for("01:00:00", "Schedules", "Edit time")
+        capture("hard")
         print("Soft to Hard passed", flush=True)
         shell("input", "tap", *center(hard, "Edit time"))
         wait_for("Duration", "Hours", "Minutes")
+        capture("duration")
         shell("settings put system user_rotation 1")
         time.sleep(2)
         wait_for("Duration", "Hours", "Minutes", rotation=1)
+        capture("landscape")
         shell("settings put system user_rotation 0")
         time.sleep(2)
         wait_for("Duration", "Hours", "Minutes", rotation=0)
@@ -77,8 +116,10 @@ def run():
         hard = wait_for("01:00:00", "Schedules", "Edit time")
         print("Duration editor survives rotation and cancel preserves the original time", flush=True)
         swipe(hard, False)
-        wait_for("24:00:00", "Edit time")
+        soft = wait_for("24:00:00", "Edit time")
         print("Hard to Soft passed", flush=True)
+        if args.editors:
+            check_editors(soft)
     finally:
         for key, value in [("user_rotation", rotation), ("accelerometer_rotation", automatic)]:
             if value == "null":
@@ -90,5 +131,8 @@ def run():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("serial", help="ADB emulator serial")
-    serial = parser.parse_args().serial
+    parser.add_argument("--editors", action="store_true", help="Check the two duration editors")
+    parser.add_argument("--capture", type=Path, help="Optional output directory for emulator screenshots")
+    args = parser.parse_args()
+    serial, output = args.serial, args.capture
     run()

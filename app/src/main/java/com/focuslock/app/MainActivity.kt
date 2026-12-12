@@ -250,7 +250,7 @@ class MainActivity : ComponentActivity() {
         }
         snapshot = FocusSnapshot(
             rules, windows, hardEndElapsed, FocusService.hardEnforcedUntil > clock.elapsed, keyguard.isKeyguardLocked,
-            soft, softStore.sessionId(), keyguard.isDeviceSecure,
+            soft, softStore.sessionId(), softStore.sceneSpan(soft), keyguard.isDeviceSecure,
             FocusAdmin.enabled(this), AlarmReceiver.canSchedule(this),
             setup, hardVisible && screenVisible, softNotices,
             SoftBlocker.enabled(this), SoftBlocker.isConnected(), EmergencyBreaks.read(this, clock, savedSoft)

@@ -249,7 +249,8 @@ private fun ScheduleTimeField(label: String, time: String, modifier: Modifier,
         color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(time, style = MaterialTheme.typography.titleLarge)
+            Text(time, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "'tnum'"),
+                color = colors.onSurface)
             if (nextDay) Text("Next day", style = MaterialTheme.typography.labelMedium)
         }
     }

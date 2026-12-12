@@ -8,12 +8,14 @@ package com.focuslock.app
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,8 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -127,18 +127,18 @@ internal fun AppPickerDialog(
         }
     }
     val filters: @Composable () -> Unit = {
-        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !selectedOnly, onClick = { selectedOnly = false },
-                modifier = Modifier.semantics { role = Role.RadioButton }, label = { Text("All apps") })
-            FilterChip(selected = selectedOnly, onClick = { selectedOnly = true },
-                modifier = Modifier.semantics { role = Role.RadioButton }, label = { Text("Selected (${selection.size})") })
+        ChoiceStrip(listOf("All apps", "Selected (${selection.size})"), if (selectedOnly) 1 else 0) {
+            selectedOnly = it == 1
         }
     }
     AppPickerFrame(title, action, requestClose, { applySelection(selection) }, filters, search = {
         OutlinedTextField(
             if (selectedOnly) selectedQuery else allQuery,
             changeQuery,
-            label = { Text(if (selectedOnly) "Search selected" else "Search apps") },
+            leadingIcon = { Symbol("Search") },
+            placeholder = { Text(if (selectedOnly) "Search selected" else "Search apps") },
+            colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant),
             trailingIcon = if ((if (selectedOnly) selectedQuery else allQuery).isEmpty()) null else ({
                 IconButton(onClick = { changeQuery("") }) {
                     Symbol("Close", "Clear search")
@@ -183,14 +183,18 @@ internal fun AppPickerDialog(
                     }
                 }
                 val checked = entry.id in selection
-                Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) { value ->
+                Row(Modifier.fillMaxWidth().clip(FocusDesign.segment)
+                    .background(if (checked) MaterialTheme.colorScheme.primaryContainer.copy(.7f)
+                        else MaterialTheme.colorScheme.surface)
+                    .toggleable(checked, role = Role.Checkbox) { value ->
                     selection = if (value) selection + entry.id else selection - entry.id
                 }.padding(horizontal = 13.dp, vertical = 9.dp).heightIn(min = 42.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                     icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(30.dp)) }
                         ?: Spacer(Modifier.size(30.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(entry.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(entry.label, style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal)
                         if (!entry.available) Caption("Unavailable")
                     }
                     Checkbox(checked, onCheckedChange = null)
