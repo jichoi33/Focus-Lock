@@ -52,8 +52,8 @@ import kotlinx.coroutines.delay
 internal fun FocusWorkspace(activity: MainActivity) {
     val state = activity.snapshot ?: return
     val hardActive = state.hard.active.isNotEmpty() && state.admin && state.secure
-    val preview = activity.sheet == CELEBRATION_PREVIEW
-    val dialogOpen = (activity.sheet != null && !preview) || activity.schedule != null ||
+    val preview = activity.sheet == Sheet.Preview
+    val dialogOpen = (activity.sheet != null && !preview) || activity.hardEditor.schedule != null ||
         activity.prompt != null || activity.hardStartReview != null
     val result = activity.completion?.takeUnless { hardActive || state.keyguardLocked }
     if (result != null && !dialogOpen) {
@@ -66,7 +66,7 @@ internal fun FocusWorkspace(activity: MainActivity) {
     // Real results take priority. The preview has no access to the completion store.
     if (preview && !dialogOpen && !hardActive && !state.keyguardLocked) {
         CelebrationBars(activity)
-        CelebrationPreview(activity.mode) { activity.sheet = "settings" }
+        CelebrationPreview(activity.mode) { activity.sheet = Sheet.Settings }
         return
     }
     val colors = MaterialTheme.colorScheme
@@ -75,8 +75,8 @@ internal fun FocusWorkspace(activity: MainActivity) {
         Column(Modifier.widthIn(max = 540.dp).fillMaxWidth().fillMaxHeight()) {
             WorkspaceHeader(
                 Modifier.padding(start = 22.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                onStatistics = { activity.sheet = "statistics" },
-                onSettings = { activity.sheet = "settings" }
+                onStatistics = { activity.sheet = Sheet.Statistics },
+                onSettings = { activity.sheet = Sheet.Settings }
             )
             // Notification intents can request either page even during a fling.
             key(activity.navigationRequest) {
@@ -242,7 +242,7 @@ private fun HardWorkspace(activity: MainActivity, state: FocusSnapshot) {
         }
     } else {
         val needsSetup = !state.admin || !state.secure
-        SessionTimer(activity.quickDuration, { activity.sheet = "duration" },
+        SessionTimer(activity.hardEditor.quickDuration, { activity.sheet = Sheet.Duration },
             if (needsSetup) "Set up" else "Start", { activity.startHard() },
             "Schedules", "Calendar", activity::openSchedules,
             test = if (needsSetup) ({ activity.startHard(test = true) }) else null)
@@ -366,16 +366,16 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
             }
         }
     } else {
-        val empty = !activity.allowlist && activity.blockedApps.isEmpty() && activity.blockedSites.isEmpty()
+        val empty = !activity.softEditor.allowlist && activity.softEditor.blockedApps.isEmpty() && activity.softEditor.blockedSites.isEmpty()
         val label = when {
             empty -> "Choose what to block"
             !state.blockingConnected -> "Connect Soft Lock"
             else -> "Start"
         }
-        SessionTimer(activity.softDuration, { activity.sheet = "duration" }, label,
-            { if (empty) activity.sheet = "rules" else activity.startSoft() },
-            if (empty) null else if (activity.allowlist) "Allowlist" else "Blocklist",
-            "List", { activity.sheet = "rules" },
+        SessionTimer(activity.softEditor.softDuration, { activity.sheet = Sheet.Duration }, label,
+            { if (empty) activity.sheet = Sheet.Rules else activity.startSoft() },
+            if (empty) null else if (activity.softEditor.allowlist) "Allowlist" else "Blocklist",
+            "List", { activity.sheet = Sheet.Rules },
             test = if (!state.accessibility) ({ activity.startSoft(test = true) }) else null)
     }
 }

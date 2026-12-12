@@ -10,7 +10,6 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
@@ -34,22 +33,11 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.util.ArrayDeque;
-import java.util.Arrays;
-import java.util.HashSet;
+import com.focuslock.app.BrowserWindows.Address;
 import java.util.List;
 import java.util.Set;
 
 public final class SoftBlocker extends AccessibilityService {
-    private static final Set<String> CHROMIUM = new HashSet<>(Arrays.asList(
-            "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
-            "com.brave.browser", "com.brave.browser_beta", "com.microsoft.emmx", "org.chromium.chrome"));
-    private static final Set<String> FIREFOX = new HashSet<>(Arrays.asList(
-            "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.fennec_fdroid"));
-    private static final Set<String> LOCAL_PAGES = new HashSet<>(Arrays.asList(
-            "about:blank", "about:newtab", "about:home", "chrome://newtab", "chrome://newtab/",
-            "chrome-native://newtab", "chrome-native://newtab/", "edge://newtab", "edge://newtab/"));
-    private static final int FIREFOX_SCAN_LIMIT = 96;
     private static final long GOOGLE_TRANSITION_NOTICE_MS = 1800L;
     private static final long IDLE_CHECK_MS = 1000;
     private static final long NAVIGATION_SETTLE_MS = 250;
@@ -116,17 +104,6 @@ public final class SoftBlocker extends AccessibilityService {
         statusHandler.postDelayed(recovery, 2500);
     }
 
-    private static final class Address {
-        static final Address UNKNOWN = new Address("");
-        static final Address EDITING = new Address("");
-        static final Address LOCAL = new Address("");
-        final String domain;
-
-        Address(String domain) {
-            this.domain = domain;
-        }
-    }
-
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable update = this::checkWindow;
     private final SharedPreferences.OnSharedPreferenceChangeListener changed = (prefs, key) -> {
@@ -139,20 +116,18 @@ public final class SoftBlocker extends AccessibilityService {
     private SoftStore.Session session;
     private boolean awaitingSoftExpiry;
     private SoftStore.Session test;
-    private Set<String> detectedBrowsers;
     private Set<String> essentials;
     private Set<String> launchers;
-    private final Set<String> googleEntryActivities = new HashSet<>();
     private KeyguardManager keyguard;
     private WindowManager windows;
     private BlockCover cover;
-    private String customTabPackage = "";
-    private int customTabWindow = -1;
     private int coveredWindowId = -1;
+    private final BrowserWindows browserWindows = new BrowserWindows();
     private final BrowserNavigation navigation = new BrowserNavigation();
     private final CoverRelease release = new CoverRelease();
     private final AppReturn appReturn = new AppReturn();
     private final BlockRules.GeminiWindows geminiWindows = new BlockRules.GeminiWindows();
+    private final GeminiWindowInspector gemini = new GeminiWindowInspector(this, geminiWindows);
     private long breakUntil;
     private long breakReset;
     private long noticeMidnight;
@@ -261,11 +236,10 @@ public final class SoftBlocker extends AccessibilityService {
         essentials = AppCatalog.automatic(this, session.allowlist);
         if (geminiSelected()) {
             launchers = AppCatalog.homeApps(getPackageManager());
-            readGoogleEntryActivities();
+            gemini.readGoogleEntryActivities();
         }
         boolean inspectBrowsers = session.allowlist ? session.allowBrowserTabs : !session.sites.isEmpty();
-        detectedBrowsers = inspectBrowsers ? AppCatalog.browsers(this, session.allowlist) : java.util.Collections.emptySet();
-        customTabWindow = -1;
+        browserWindows.reset(inspectBrowsers ? AppCatalog.browsers(this, session.allowlist) : java.util.Collections.emptySet());
         navigation.reset();
         EmergencyBreaks breaks = EmergencyBreaks.current(this);
         breakUntil = breaks.until;
@@ -291,7 +265,7 @@ public final class SoftBlocker extends AccessibilityService {
                     && (event.getWindowChanges() & AccessibilityEvent.WINDOWS_CHANGE_REMOVED) != 0) {
                 geminiWindows.forget(event.getWindowId(), event.getEventTime());
             } else if (source != null && type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                if (BlockRules.GOOGLE.contentEquals(source)) recordGoogleActivity(event);
+                if (BlockRules.GOOGLE.contentEquals(source)) gemini.recordGoogleActivity(event);
                 else if (launchers.contains(source.toString())) geminiWindows.leaveGemini();
             } else if (source != null && type == AccessibilityEvent.TYPE_VIEW_CLICKED
                     && (BlockRules.GOOGLE.contentEquals(source) || BlockRules.GEMINI.contentEquals(source))) {
@@ -301,12 +275,7 @@ public final class SoftBlocker extends AccessibilityService {
         // A custom tab can hide its toolbar on scroll. Its activity still owns the same window.
         if (session.allowlist && session.allowBrowserTabs && source != null
                 && type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            String owner = source.toString();
-            String activity = String.valueOf(event.getClassName());
-            if (browser(owner) && activity.endsWith("Activity")) {
-                customTabWindow = BlockRules.customTabActivity(activity) ? event.getWindowId() : -1;
-                customTabPackage = owner;
-            }
+            browserWindows.onActivity(event, source.toString());
         }
         if (queued) return;
         if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED
@@ -386,14 +355,14 @@ public final class SoftBlocker extends AccessibilityService {
             }
             String id = packageName.toString();
             int windowId = root.getWindowId();
-            if (windowId != customTabWindow || !id.equals(customTabPackage)) customTabWindow = -1;
+            browserWindows.observe(windowId, id);
             String title = null;
             String reason = "";
             boolean site = false;
             boolean geminiEnabled = geminiSelected();
             boolean geminiApp = BlockRules.GEMINI.equals(id);
             boolean googleHost = BlockRules.GOOGLE.equals(id) && geminiEnabled;
-            boolean geminiSurface = googleHost && allowedGeminiSurface(root);
+            boolean geminiSurface = googleHost && gemini.allowedGeminiSurface(root);
             if (geminiEnabled) {
                 // The Google activity event can arrive after the window first becomes visible.
                 if (!googleHost || geminiSurface || geminiWindows.recognized(windowId)) {
@@ -402,11 +371,11 @@ public final class SoftBlocker extends AccessibilityService {
             }
             if (BlockRules.appBlocked(id, session.allowlist, session.apps, essentials)
                     && !geminiSurface
-                    && !(!googleHost && session.allowlist && session.allowBrowserTabs && browser(id) && customTab(root, id))) {
+                    && !(!googleHost && session.allowlist && session.allowBrowserTabs && browserWindows.browser(id) && browserWindows.customTab(root, id))) {
                 title = appBlockTitle(id);
-            } else if (!session.allowlist && !session.sites.isEmpty() && browser(id)) {
+            } else if (!session.allowlist && !session.sites.isEmpty() && browserWindows.browser(id)) {
                 site = true;
-                Address address = browserAddress(root, id);
+                Address address = browserWindows.browserAddress(root, id);
                 boolean alreadyCovered = cover != null && windowId == coveredWindowId
                         && cover.website;
                 if (address == Address.EDITING) {
@@ -483,7 +452,7 @@ public final class SoftBlocker extends AccessibilityService {
                 : BlockRules.GEMINI.equals(id) ? "Gemini"
                 : essentials.contains(id) ? "System tool"
                 : site ? (decision == TestTrace.Decision.ALLOWED ? "Browser" : "Website rule")
-                : customTabWindow == window ? "In-app browser"
+                : browserWindows.ownsTab(window) ? "In-app browser"
                 : session.allowlist ? "Allowlist" : "Blocklist";
         trace.add(now, id, window, decision, category);
     }
@@ -491,128 +460,6 @@ public final class SoftBlocker extends AccessibilityService {
     private boolean geminiSelected() {
         return session.allowlist && session.apps.contains(BlockRules.GEMINI)
                 && !session.apps.contains(BlockRules.GOOGLE);
-    }
-
-    private void readGoogleEntryActivities() {
-        googleEntryActivities.clear();
-        Intent app = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                .setPackage(BlockRules.GOOGLE);
-        for (ResolveInfo entry : getPackageManager().queryIntentActivities(app, 0)) {
-            googleEntryActivities.add(entry.activityInfo.name);
-            if (entry.activityInfo.targetActivity != null) googleEntryActivities.add(entry.activityInfo.targetActivity);
-        }
-        googleEntryActivities.add(BlockRules.GOOGLE + ".SearchActivity");
-    }
-
-    private void recordGoogleActivity(AccessibilityEvent event) {
-        CharSequence name = event.getClassName();
-        if (name == null) return;
-        String activity = name.toString();
-        if (BlockRules.GeminiWindows.geminiActivity(activity)) {
-            geminiWindows.recordActivity(event.getWindowId(), activity, false, event.getEventTime());
-            return;
-        }
-        if (googleEntryActivities.contains(activity)) {
-            geminiWindows.recordActivity(event.getWindowId(), activity, true, event.getEventTime());
-            return;
-        }
-        if (BlockRules.GeminiWindows.menuClass(activity)) {
-            // On unlock a profile event can precede the Gemini base. Leave it unverified
-            // until we can inspect its actual parent instead of classifying it as Search.
-            geminiWindows.recordMenu(event.getWindowId(), activity, event.getEventTime());
-            return;
-        }
-        if (activity.startsWith("android.") || !activity.contains(".")) return;
-        try {
-            getPackageManager().getActivityInfo(new ComponentName(BlockRules.GOOGLE, activity), 0);
-            geminiWindows.recordActivity(event.getWindowId(), activity, false, event.getEventTime());
-        } catch (PackageManager.NameNotFoundException ignored) {
-            // A dialog or view event does not replace the activity associated with the window.
-        }
-    }
-
-    private boolean allowedGeminiSurface(AccessibilityNodeInfo root) {
-        int windowId = root.getWindowId();
-        String activity = String.valueOf(root.getClassName());
-        if (googleEntryActivities.contains(activity)) {
-            geminiWindows.recordActivity(windowId, activity, true, SystemClock.uptimeMillis());
-            return false;
-        }
-        if (geminiWindows.recognized(windowId)) return geminiWindows.allows(windowId, -1);
-        if (BlockRules.GeminiWindows.geminiActivity(activity)) {
-            geminiWindows.recordActivity(windowId, activity, false, SystemClock.uptimeMillis());
-            return true;
-        }
-        AccessibilityWindowInfo window = root.getWindow();
-        if (window == null) return false;
-        try {
-            int parentId = -1;
-            int anchorId = -1;
-            AccessibilityWindowInfo parent = window.getParent();
-            if (parent != null) {
-                try {
-                    parentId = parent.getId();
-                    if (geminiWindows.recordAttached(windowId, parentId, activity)) return true;
-                } finally {
-                    parent.recycle();
-                }
-            }
-            AccessibilityNodeInfo anchor = window.getAnchor();
-            if (anchor != null) {
-                try {
-                    if (BlockRules.GOOGLE.equals(String.valueOf(anchor.getPackageName()))
-                            || BlockRules.GEMINI.equals(String.valueOf(anchor.getPackageName()))) {
-                        anchorId = anchor.getWindowId();
-                        if (geminiWindows.recordAttached(windowId, anchorId, activity)) return true;
-                    }
-                } finally {
-                    anchor.recycle();
-                }
-            }
-            if (geminiWindows.recordMenu(windowId, activity, SystemClock.uptimeMillis())) return true;
-            return verifyVisibleMenu(window, activity, parentId, anchorId);
-        } finally {
-            window.recycle();
-        }
-    }
-
-    private boolean verifyVisibleMenu(AccessibilityWindowInfo popup, String activity, int parent, int anchor) {
-        Rect bounds = new Rect();
-        popup.getBoundsInScreen(bounds);
-        if (bounds.isEmpty()) return false;
-        List<AccessibilityWindowInfo> visible = getWindows();
-        try {
-            for (AccessibilityWindowInfo base : visible) {
-                if (base.getType() != AccessibilityWindowInfo.TYPE_APPLICATION
-                        || base.getLayer() >= popup.getLayer()) continue;
-                if (android.os.Build.VERSION.SDK_INT >= 30 && base.getDisplayId() != popup.getDisplayId()) continue;
-                Rect baseBounds = new Rect();
-                base.getBoundsInScreen(baseBounds);
-                if (!Rect.intersects(bounds, baseBounds)) continue;
-                // Windows are ordered top to bottom. Do not look past a different app
-                // for a background Gemini window, even in split screen.
-                boolean attached = base.getId() == parent || base.getId() == anchor;
-                if (!attached && (parent >= 0 || anchor >= 0)) return false;
-                if (!attached && geminiWindows.foregroundGeminiIs(base.getId())) {
-                    return baseBounds.contains(bounds) && !obscures(popup, base)
-                            && geminiWindows.recordPopup(popup.getId(), activity);
-                }
-                if (!attached && !baseBounds.contains(bounds)) return false;
-                AccessibilityNodeInfo owner = base.getRoot();
-                if (owner == null) return false;
-                try {
-                    String ownerClass = String.valueOf(owner.getClassName());
-                    if (!owner.isVisibleToUser() || googleEntryActivities.contains(ownerClass)) return false;
-                    return geminiWindows.restoreMenu(popup.getId(), activity, base.getId(),
-                            String.valueOf(owner.getPackageName()), ownerClass, attached);
-                } finally {
-                    owner.recycle();
-                }
-            }
-        } finally {
-            for (AccessibilityWindowInfo window : visible) window.recycle();
-        }
-        return false;
     }
 
     private long recheckUnknownCover(long now) {
@@ -665,7 +512,7 @@ public final class SoftBlocker extends AccessibilityService {
         return null;
     }
 
-    private static boolean obscures(AccessibilityWindowInfo upper, AccessibilityWindowInfo lower) {
+    static boolean obscures(AccessibilityWindowInfo upper, AccessibilityWindowInfo lower) {
         Rect intersection = new Rect();
         Rect original = new Rect();
         upper.getBoundsInScreen(intersection);
@@ -674,110 +521,6 @@ public final class SoftBlocker extends AccessibilityService {
         long overlap = (long) intersection.width() * intersection.height();
         long area = (long) original.width() * original.height();
         return overlap * 10 >= area * 9;
-    }
-
-    private boolean browser(String id) {
-        return CHROMIUM.contains(id) || FIREFOX.contains(id) || BlockRules.SAMSUNG_INTERNET.equals(id)
-                || detectedBrowsers.contains(id);
-    }
-
-    private boolean customTab(AccessibilityNodeInfo root, String id) {
-        // Match browser-owned custom tab controls, never a generic address bar or page content.
-        if (customTabWindow >= 0 && root.getWindowId() == customTabWindow && id.equals(customTabPackage)) return true;
-        boolean recognized = hasVisibleView(root, id, "custom_tabs_toolbar")
-                || hasVisibleView(root, id, "custom_tabs_close_button")
-                || hasVisibleView(root, id, "mozac_feature_customtabs_close");
-        if (recognized) {
-            customTabWindow = root.getWindowId();
-            customTabPackage = id;
-        }
-        return recognized;
-    }
-
-    private Address browserAddress(AccessibilityNodeInfo root, String id) {
-        if (CHROMIUM.contains(id)) {
-            Address address = findAddress(root, id, "url_bar");
-            if (address == Address.UNKNOWN && hasVisibleView(root, id, "search_box_text")) return Address.LOCAL;
-            return address;
-        }
-        if (FIREFOX.contains(id)) {
-            Address address = findAddress(root, id, "mozac_browser_toolbar_url_view", "mozac_browser_toolbar_edit_url_view");
-            return address == Address.UNKNOWN ? findFirefoxAddress(root, id) : address;
-        }
-        if (BlockRules.SAMSUNG_INTERNET.equals(id)) {
-            return findAddress(root, id, "location_bar_edit_text", "url_bar");
-        }
-        return Address.UNKNOWN;
-    }
-
-    private boolean hasVisibleView(AccessibilityNodeInfo root, String id, String resource) {
-        List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(id + ":id/" + resource);
-        boolean found = false;
-        for (AccessibilityNodeInfo node : nodes) {
-            found |= node.isVisibleToUser();
-            node.recycle();
-        }
-        return found;
-    }
-
-    private Address findAddress(AccessibilityNodeInfo root, String id, String... resources) {
-        Address result = Address.UNKNOWN;
-        for (String resource : resources) {
-            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(id + ":id/" + resource);
-            for (AccessibilityNodeInfo node : nodes) {
-                if (result == Address.UNKNOWN || result == Address.EDITING) {
-                    Address address = readAddress(node);
-                    if (address != Address.UNKNOWN) result = address;
-                }
-                node.recycle();
-            }
-            if (result != Address.UNKNOWN && result != Address.EDITING) return result;
-        }
-        return result;
-    }
-
-    private Address findFirefoxAddress(AccessibilityNodeInfo root, String id) {
-        // Firefox's Compose toolbar exposes virtual accessibility nodes with test-tag IDs.
-        ArrayDeque<AccessibilityNodeInfo> pending = new ArrayDeque<>();
-        pending.add(AccessibilityNodeInfo.obtain(root));
-        int collected = 1;
-        try {
-            while (!pending.isEmpty()) {
-                AccessibilityNodeInfo node = pending.remove();
-                try {
-                    String type = String.valueOf(node.getClassName());
-                    if ("android.webkit.WebView".equals(type) || "org.mozilla.geckoview.GeckoView".equals(type)) continue;
-                    String viewId = node.getViewIdResourceName();
-                    if ("ADDRESSBAR_URL".equals(viewId) || (id + ":id/ADDRESSBAR_URL").equals(viewId)
-                            || "ADDRESSBAR_URL_BOX".equals(viewId) || (id + ":id/ADDRESSBAR_URL_BOX").equals(viewId)) {
-                        Address address = readAddress(node);
-                        if (address != Address.UNKNOWN) return address;
-                    }
-                    for (int i = 0; i < node.getChildCount() && collected < FIREFOX_SCAN_LIMIT; i++) {
-                        AccessibilityNodeInfo child = node.getChild(i);
-                        if (child != null) {
-                            pending.add(child);
-                            collected++;
-                        }
-                    }
-                } finally {
-                    node.recycle();
-                }
-            }
-            return Address.UNKNOWN;
-        } finally {
-            for (AccessibilityNodeInfo node : pending) node.recycle();
-        }
-    }
-
-    private Address readAddress(AccessibilityNodeInfo node) {
-        if (!node.isVisibleToUser()) return Address.UNKNOWN;
-        if (node.isEditable() && node.isFocused()) return Address.EDITING;
-        CharSequence value = node.getText();
-        if (value == null || node.isShowingHintText()) return Address.UNKNOWN;
-        if (LOCAL_PAGES.contains(value.toString().trim())) return Address.LOCAL;
-        String domain = BlockRules.browserDomain(value);
-        return domain.isEmpty() ? Address.UNKNOWN : new Address(domain);
     }
 
     private String appBlockTitle(String packageName) {

@@ -8,8 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 
-internal const val CELEBRATION_PREVIEW = "celebration-preview"
-
 @Composable
 internal fun CelebrationPreview(initialMode: FocusMode, close: () -> Unit) {
     val samples = remember(initialMode) {
