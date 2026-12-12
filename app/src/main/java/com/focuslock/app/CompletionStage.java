@@ -30,6 +30,11 @@ enum CompletionStage {
         return best;
     }
 
+    // The first stage starts at zero, but a preview should show a real-looking time.
+    long previewMillis() {
+        return this == START ? 5 * Rule.MINUTE : minimumMillis;
+    }
+
     String message(boolean soft) {
         return soft ? softMessage : hardMessage;
     }

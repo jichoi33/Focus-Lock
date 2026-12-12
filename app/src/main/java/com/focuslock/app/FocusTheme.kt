@@ -173,8 +173,6 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
     val hourStep = DurationLabels.stepFor(hours)
     val minimumMinutes = if (hours == 0) 1 else 0
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        TimerValue(durationLabel(total), size = 23, centered = true)
-        Spacer(Modifier.height(8.dp))
         Row(Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
             for (label in listOf("Hours", "Minutes")) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {

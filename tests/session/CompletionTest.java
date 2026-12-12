@@ -18,6 +18,10 @@ public final class CompletionTest {
             long boundary = minutes[i] * MINUTE;
             CompletionStage stage = CompletionStage.forTime(boundary);
             check(stage.ordinal() == i, "stage at " + minutes[i]);
+            long sample = stage.previewMillis();
+            check(sample == (i == 0 ? 5 * MINUTE : boundary), "sample time for " + stage);
+            check(CompletionStage.forTime(sample) == stage, "preview selects its own stage");
+            check(sample <= Rule.MAX_LOCK_MINUTES * MINUTE, "sample fits the timer");
             check(CompletionStage.forTime(boundary - 1).ordinal() == Math.max(0, i - 1), "just before threshold");
             for (boolean soft : new boolean[]{false, true}) {
                 check(messages.add(stage.message(soft)), "distinct messages for every mode and stage");
@@ -27,7 +31,7 @@ public final class CompletionTest {
         check(CompletionStage.forTime(1440 * MINUTE - 500) == CompletionStage.EIGHTEEN_HOURS, "one day");
         check(CompletionStage.forTime(300L * 60 * MINUTE) == CompletionStage.FIVE_DAYS, "extended session");
         pendingPair();
-        System.out.println("Celebration thresholds, messages, independent results and dismissal passed");
+        System.out.println("Celebration thresholds, previews, messages, independent results and dismissal passed");
     }
 
     private static void pendingPair() {

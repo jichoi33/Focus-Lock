@@ -356,6 +356,8 @@ private fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close: 
             LockNotificationSetup(activity, state)
             GroupCard {
                 ActionRow("Check for updates") { activity.sheet = "updates" }
+                InsetDivider()
+                ActionRow("Preview celebration") { activity.sheet = CELEBRATION_PREVIEW }
                 val soft = activity.mode == FocusMode.Soft
                 val active = if (soft) state.soft.active(SystemClock.elapsedRealtime()) else state.hard.active.isNotEmpty()
                 if (!active) {

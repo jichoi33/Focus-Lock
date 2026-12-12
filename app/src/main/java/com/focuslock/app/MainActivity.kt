@@ -231,6 +231,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (sheet == CELEBRATION_PREVIEW) sheet = null
         intent.lockMode()?.let { mode = it }
         update()
         openReminderSchedule(intent)
@@ -300,7 +301,8 @@ class MainActivity : ComponentActivity() {
         outState.putStringArrayList("soft_sites", ArrayList(blockedSites))
         outState.putBundle("schedule_editor", schedule?.saveSchedule())
         outState.putBundle("schedule_review", scheduleForReview?.saveSchedule())
-        if (sheet in setOf("rules", "rule-options", "apps", "sites", "tighten-apps", "tighten-sites", "schedules", "updates")) {
+        if (sheet in setOf("rules", "rule-options", "apps", "sites", "tighten-apps", "tighten-sites",
+                "schedules", "updates", CELEBRATION_PREVIEW)) {
             outState.putString("rule_editor", sheet)
             outState.putString("editing_session", tighteningSessionId)
         }

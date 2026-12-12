@@ -89,6 +89,8 @@ Soft Lock automatically allows essential system functions, including recognized 
 
 Open Focus Lock after a regular session or tap the completion notification. **Hard Lock** takes you up a mountain. **Soft Lock** grows a garden from a sprout. Each has eight illustrations and messages. The scene changes at **15 minutes**, **45 minutes**, **2 hours**, **6 hours**, **18 hours**, **48 hours** and **120 hours** of recorded time in that session. Emergency breaks don’t count. If both results are waiting, tap **Next** after Hard Lock to see Soft Lock with its own time.
 
+To try all 16 celebrations, open **Settings → Preview celebration**. Choose a mode and tap a picture to see the full animation and message. Swipe left or right to compare stages. **Done** or Back returns to the gallery. Previews use sample times and leave your locks, break allowance and statistics unchanged.
+
 For Hard Lock, enable **Settings → Celebration on unlock** to see the result when you unlock within 12 hours of the session ending. On Android 10 and later, allow Focus Lock to display over other apps when prompted. If Android prevents the automatic launch, the notification and app still offer the celebration.
 
 In **Statistics**, choose **Last 7 days** to see the date range or **All time** for lifetime totals. Both periods show daily protected time, sessions started and average protected time per calendar day. Tap a bar in **Last 7 days** to see the date, protected time and number of sessions started that day. Tap it again to hide the details.

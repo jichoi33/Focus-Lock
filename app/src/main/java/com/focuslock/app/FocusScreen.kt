@@ -39,12 +39,19 @@ import kotlinx.coroutines.delay
 internal fun FocusWorkspace(activity: MainActivity) {
     val state = activity.snapshot ?: return
     val hardActive = state.hard.active.isNotEmpty() && state.admin && state.secure
-    val dialogOpen = activity.sheet != null || activity.schedule != null || activity.prompt != null || activity.hardStartReview != null
+    val preview = activity.sheet == CELEBRATION_PREVIEW
+    val dialogOpen = (activity.sheet != null && !preview) || activity.schedule != null ||
+        activity.prompt != null || activity.hardStartReview != null
     val result = activity.completion?.takeUnless { hardActive || state.keyguardLocked }
     if (result != null && !dialogOpen) {
         val done = { activity.dismissCompletion(result) }
         BackHandler(onBack = done)
         CompletionScreen(result, done)
+        return
+    }
+    // Real results take priority. The preview has no access to the completion store.
+    if (preview && !dialogOpen && !hardActive && !state.keyguardLocked) {
+        CelebrationPreview(activity.mode) { activity.sheet = "settings" }
         return
     }
     val colors = MaterialTheme.colorScheme
@@ -99,7 +106,7 @@ private fun WorkspaceHeader(modifier: Modifier = Modifier, onStatistics: () -> U
 }
 
 @Composable
-private fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifier: Modifier = Modifier) {
+internal fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier.fillMaxWidth().background(colors.surfaceContainerHighest, RoundedCornerShape(15.dp))

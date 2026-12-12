@@ -38,6 +38,7 @@ import kotlin.math.sin
 internal data class CompletedLock(val mode: Int, val millis: Long, val hasNext: Boolean = false) {
     val soft = mode == SessionCompletion.SOFT
     val stage: CompletionStage = CompletionStage.forTime(millis)
+    val artwork: Int get() = (if (soft) garden else mountain)[stage.ordinal]
 }
 
 private val mountain = intArrayOf(
@@ -78,8 +79,7 @@ internal fun CompletionScreen(result: CompletedLock, onDone: () -> Unit) {
                         .heightIn(min = height).padding(vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
-                        val art = if (result.soft) garden else mountain
-                        Image(painterResource(art[result.stage.ordinal]), contentDescription = null,
+                        Image(painterResource(result.artwork), contentDescription = null,
                             modifier = Modifier.size(artSize).glints(phase, result.stage.ordinal, accent))
                         Spacer(Modifier.height(8.dp))
                         Text(if (result.soft) "Soft Lock complete" else "Hard Lock complete",
