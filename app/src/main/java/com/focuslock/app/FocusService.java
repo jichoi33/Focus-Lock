@@ -12,6 +12,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -20,16 +21,19 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 
-
+import java.time.ZoneId;
+import java.util.UUID;
 
 public final class FocusService extends Service {
     static final String CHANNEL = "focus_session";
     static final String END_TEST = "com.focuslock.app.END_HARD_TEST";
-    static final String EXTEND = "com.focuslock.app.EXTEND";
-    static final long MAX_QUICK = Rule.MAX_LOCK_MINUTES * Rule.MINUTE;
+    private static final String EXTEND = "com.focuslock.app.EXTEND";
+    private static final String CONFIRM = "com.focuslock.app.CONFIRM_EXTEND";
+    private static final String CANCEL = "com.focuslock.app.CANCEL_EXTEND";
     private static final int NOTIFICATION_ID = 81;
     private static final int WAITING_NOTICE_ID = 88;
     private static final long UNLOCK_RETRY_MS = 50;
+    private static long nextExtensionAllowed;
     private static final long UNLOCK_RETRY_WINDOW_MS = 500;
     private static final long UNLOCK_FALLBACK_MS = 1000;
     static boolean running;
@@ -46,6 +50,8 @@ public final class FocusService extends Service {
     private PowerManager power;
     private int foregroundId;
     private String noticeKey = "";
+    private Rule.Extension pendingExtension;
+    private String confirmationId;
     private long scheduledWall = Long.MIN_VALUE;
     private long scheduledElapsed = Long.MIN_VALUE;
     private long retryUnlockUntil;
@@ -105,7 +111,9 @@ public final class FocusService extends Service {
                 }
             }
         }
-        if (EXTEND.equals(action)) extendQuick();
+        if (EXTEND.equals(action) || CONFIRM.equals(action) || CANCEL.equals(action)) {
+            handleExtension(action, intent.getData());
+        }
         updateSession(false);
         return START_STICKY;
     }
@@ -114,19 +122,35 @@ public final class FocusService extends Service {
         return state.active.stream().anyMatch(window -> !window.rule.test);
     }
 
-    private void extendQuick() {
-        SessionClock clock = new SessionClock(this);
-        for (Rule.Window window : store.state(clock).active) {
-            if (!window.rule.quick() || window.rule.test) continue;
-            long remaining = window.elapsedEnd - clock.elapsed;
-            long duration = Math.min(remaining + 10 * Rule.MINUTE, MAX_QUICK);
-            if (duration > remaining) {
-                window.rule.timer = clock.start(duration);
-                window.rule.to = window.rule.timer.wallEnd;
-                store.put(window.rule);
-            }
-            return;
+    private void handleExtension(String action, Uri data) {
+        if (data == null) return;
+        String token = data.getSchemeSpecificPart();
+        Rule.Extension reviewed = pendingExtension;
+        if (EXTEND.equals(action)) {
+            if (reviewed != null) return;
+        } else {
+            if (reviewed == null || !token.equals(confirmationId)) return;
+            pendingExtension = null;
+            if (CANCEL.equals(action)) return;
+            token = reviewed.token;
         }
+        pendingExtension = requestExtension(this, token, reviewed);
+        if (pendingExtension != null) confirmationId = UUID.randomUUID().toString();
+    }
+
+    // Both entry points run on the main thread. Re-read the timer and schedules
+    // at the tap, and write only the newly calculated proposal.
+    static Rule.Extension requestExtension(Context context, String token, Rule.Extension reviewed) {
+        SessionClock clock = new SessionClock(context);
+        if (clock.elapsed < nextExtensionAllowed) return null;
+        FocusStore store = new FocusStore(context);
+        Rule.Extension plan = store.state(clock).quickExtension(clock.wall, clock.elapsed, ZoneId.systemDefault());
+        if (plan == null || !plan.token.equals(token)) return null;
+        if (!plan.approvedBy(reviewed, clock.elapsed)) return plan.needsConfirmation ? plan : null;
+        // A newly rendered button may already carry a new token on the second tap.
+        nextExtensionAllowed = clock.elapsed + android.view.ViewConfiguration.getDoubleTapTimeout();
+        store.put(plan.updated);
+        return null;
     }
 
     private void sync() {
@@ -146,12 +170,13 @@ public final class FocusService extends Service {
 
         if (state.active.isEmpty() || !FocusAdmin.enabled(this)
                 || !keyguard.isDeviceSecure()) {
+            pendingExtension = null;
             if (state.active.isEmpty()) completion.reconcileHard(clock, state);
             else completion.cancelHard();
             setEnforcedUntil(0L);
             history.stop();
             if (state.active.isEmpty() && handleCompletion(clock, justUnlocked)) return;
-            if (foregroundId == 0) publish(NOTIFICATION_ID, notification("Starting Hard Lock", 0, false, false));
+            if (foregroundId == 0) publish(NOTIFICATION_ID, notification("Starting Hard Lock", 0, null, false));
             stopSelf();
             return;
         }
@@ -160,9 +185,11 @@ public final class FocusService extends Service {
         if (wasWaiting) noticeKey = "";
         long end = state.activeEnd();
         boolean testing = !hasRegularLock(state);
-        boolean hasQuick = state.active.stream().anyMatch(window -> window.rule.quick() && !window.rule.test);
-        long release = testing ? end : state.releaseAfter(end, clock.wall, java.time.ZoneId.systemDefault()).end;
-        updateNotice(release, hasQuick, testing);
+        Rule.Window quick = state.quickLock();
+        String token = quick == null ? null : quick.extensionToken();
+        if (pendingExtension != null && !pendingExtension.current(token, clock.elapsed)) pendingExtension = null;
+        long release = testing ? end : state.releaseAfter(end, clock.wall, ZoneId.systemDefault()).end;
+        updateNotice(release, token, testing);
         if (wasWaiting && completion.pending() != 0) LockNotifications.showCompletion(this, completion.pending());
         if (!enforce()) {
             completion.cancelHard();
@@ -244,14 +271,20 @@ public final class FocusService extends Service {
         }
     }
 
-    private void updateNotice(long end, boolean hasQuick, boolean testing) {
-        String label = end > 0 ? ClockLabels.deadline(end, System.currentTimeMillis(),
-                ClockLabels.is24Hour(this), "Unlocks") : "";
-        String key = end / 1000 + "/" + hasQuick + "/" + testing + "/" + label;
+    static String unlockLabel(long end, long now, boolean use24Hour) {
+        return end > 0 ? ClockLabels.deadline(end, now, use24Hour, "Unlocks")
+                : "No scheduled unlock in the preview window";
+    }
+
+    private void updateNotice(long end, String token, boolean testing) {
+        String label = unlockLabel(pendingExtension == null ? end : pendingExtension.unlock,
+                System.currentTimeMillis(), ClockLabels.is24Hour(this));
+        String key = end / 1000 + "/" + token + "/" + testing + "/" + label
+                + (pendingExtension == null ? "" : confirmationId);
         if (key.equals(noticeKey)) return;
         noticeKey = key;
         notifications.cancel(AlarmReceiver.SCHEDULE_NOTICE_ID);
-        publish(NOTIFICATION_ID, notification(testing ? "Hard Lock test" : "Hard Lock", end, hasQuick, testing));
+        publish(NOTIFICATION_ID, notification(testing ? "Hard Lock test" : "Hard Lock", end, token, testing));
     }
 
     private void publish(int id, Notification notification) {
@@ -267,21 +300,31 @@ public final class FocusService extends Service {
         foregroundId = id;
     }
 
-    private Notification notification(String title, long end, boolean extend, boolean testing) {
-        Notification.Builder builder = LockNotifications.timer(this, CHANNEL, title, end, false);
-        if (end == 0 && "Hard Lock".equals(title)) builder.setContentText("No scheduled unlock in the preview window");
+    private Notification notification(String title, long end, String token, boolean testing) {
+        Notification.Builder builder;
+        if (pendingExtension != null) {
+            String unlock = unlockLabel(pendingExtension.unlock, System.currentTimeMillis(), ClockLabels.is24Hour(this));
+            builder = LockNotifications.timer(this, CHANNEL, "Extend Hard Lock?", 0, false)
+                    .setContentText(unlock)
+                    .setStyle(new Notification.BigTextStyle().bigText(unlock + "\nA scheduled lock follows without a break."))
+                    .addAction(action("Cancel", CANCEL, 25, confirmationId))
+                    .addAction(action("Extend", CONFIRM, 26, confirmationId));
+        } else {
+            builder = LockNotifications.timer(this, CHANNEL, title, end, false);
+            if (end == 0 && "Hard Lock".equals(title)) builder.setContentText("No scheduled unlock in the preview window");
+            if (testing) builder.addAction(action("End test", END_TEST, 24, null));
+            if (token != null) builder.addAction(action("Add 10 min", EXTEND, 22, token));
+        }
         if (Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
-        if (testing) builder.addAction(action("End test", END_TEST, 24));
-        if (extend) builder.addAction(action("Add 10 min", EXTEND, 22));
         return builder.build();
     }
 
-    private Notification.Action action(String label, String action, int requestCode) {
-        PendingIntent pending = PendingIntent.getService(this, requestCode,
-                new Intent(this, FocusService.class).setAction(action),
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    private Notification.Action action(String label, String action, int requestCode, String token) {
+        Intent intent = new Intent(this, FocusService.class).setAction(action);
+        if (token != null) intent.setData(Uri.fromParts("focuslock", token, null));
+        PendingIntent pending = PendingIntent.getService(this, requestCode, intent, PendingIntent.FLAG_IMMUTABLE);
         Notification.Action.Builder builder = new Notification.Action.Builder((Icon) null, label, pending);
         if (Build.VERSION.SDK_INT >= 31) builder.setAuthenticationRequired(false);
         return builder.build();
@@ -307,6 +350,7 @@ public final class FocusService extends Service {
     private static void setEnforcedUntil(long end) {
         boolean changed = (hardEnforcedUntil == 0L) != (end == 0L);
         hardEnforcedUntil = end;
+        if (changed) SoftBlocker.refreshHardStatus();
         if (changed && enforcementChanged != null) enforcementChanged.run();
     }
 }

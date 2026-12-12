@@ -28,8 +28,11 @@ final class EmergencyBreaks {
     int remaining() { return Math.max(0, limit - used); }
 
     boolean available(long now) {
-        return enabled && remaining() > 0 && until <= now && sessionEnd > now;
+        return enabled && remaining() > 0 && until <= now && sessionEnd > now
+                && FocusService.hardEnforcedUntil <= now;
     }
+
+    long duration(long now) { return Math.min(minutes * Rule.MINUTE, Math.max(0, sessionEnd - now)); }
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("emergency_breaks", Context.MODE_PRIVATE);
@@ -114,13 +117,14 @@ final class EmergencyBreaks {
         return true;
     }
 
-    static boolean begin(Context c) {
-        if (!SoftBlocker.isConnected()) return false;
-        SoftStore.Session soft = new SoftStore(c).read();
+    static boolean begin(Context c, String expectedSession) {
+        SoftStore store = new SoftStore(c);
+        if (!SoftBlocker.isConnected() || !store.sessionId().equals(expectedSession)) return false;
+        SoftStore.Session soft = store.read();
         SessionClock clock = new SessionClock(c);
         EmergencyBreaks b = read(c, clock, soft);
         if (!b.available(clock.elapsed)) return false;
-        long duration = Math.min(b.minutes * Rule.MINUTE, b.sessionEnd - clock.elapsed);
+        long duration = b.duration(clock.elapsed);
         new FocusHistory(c, true).breakUsed(localDay(clock));
         SharedPreferences.Editor edit = prefs(c).edit();
         storeTimer(edit, clock.start(duration));

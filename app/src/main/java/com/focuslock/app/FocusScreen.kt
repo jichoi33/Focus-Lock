@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 @Composable
@@ -141,7 +140,7 @@ private fun HardWorkspace(activity: MainActivity, state: FocusSnapshot) {
     }
     val test = state.hard.active.any { it.rule.test }
     val onlyTest = test && state.hard.active.all { it.rule.test }
-    val quick = state.hard.active.firstOrNull { it.rule.quick() && !it.rule.test }
+    val quick = state.hard.quickLock()
     if (state.hardEndElapsed > 0) {
         val title = when {
             onlyTest -> "Hard Lock test"
@@ -156,7 +155,20 @@ private fun HardWorkspace(activity: MainActivity, state: FocusSnapshot) {
         RunningCard(title, countdownEnd, unlock, showCountdown = onlyTest || release.end != 0L) {
             if (onlyTest) TextButton(onClick = { activity.hardAction(FocusService.END_TEST) }) { Text("End test") }
             if (!state.hardEnforced && state.admin && state.secure) TextButton(onClick = activity::refreshHard) { Text("Activate") }
-            if (quick != null) TextButton(onClick = { activity.hardAction(FocusService.EXTEND) }) { Text("Add 10 min") }
+            if (quick != null) {
+                fun extend(reviewed: Rule.Extension? = null) {
+                    val plan = FocusService.requestExtension(activity, quick.extensionToken(), reviewed)
+                    if (plan == null) {
+                        activity.refreshHard()
+                        return
+                    }
+                    val unlock = FocusService.unlockLabel(plan.unlock, System.currentTimeMillis(), ClockLabels.is24Hour(activity))
+                    activity.prompt = Prompt(unlock, "A scheduled lock follows without a break. Extend Hard Lock?", "Extend") {
+                        extend(plan)
+                    }
+                }
+                TextButton(onClick = { extend() }) { Text("Add 10 min") }
+            }
         }
     } else {
         val needsSetup = !state.admin || !state.secure
@@ -179,6 +191,7 @@ internal fun ScheduleList(activity: MainActivity, state: FocusSnapshot, close: (
         state.hard.upcoming.groupBy { it.rule.id }.mapValues { (_, windows) -> windows.minBy { it.start } }
     }
     val activeIds = state.hard.active.map { it.rule.id }.toSet()
+    val enforced = state.hardEnforced && state.admin && state.secure
     val scheduled = state.rules.filterNot { it.quick() }.sortedWith(
         compareBy<Rule> { it.id !in activeIds }.thenBy { nextByRule[it.id]?.start ?: Long.MAX_VALUE }
     )
@@ -190,9 +203,19 @@ internal fun ScheduleList(activity: MainActivity, state: FocusSnapshot, close: (
         if (!changesAllowed) Caption("Editing available after Soft Lock ends.")
         if (scheduled.isEmpty()) Caption("No schedules")
         else Column(Modifier.weight(1f, fill = false).heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+            val hasCurrent = scheduled.any { it.id in activeIds }
+            if (hasCurrent || nextByRule.isNotEmpty()) {
+                when {
+                    !state.secure -> ActionRow("Set up screen lock", onClick = activity::repairSchedule)
+                    !state.admin -> ActionRow("Allow screen locking", onClick = activity::repairSchedule)
+                    hasCurrent && !enforced -> ActionRow("Activate Hard Lock", onClick = activity::repairSchedule)
+                    !state.alarms && nextByRule.isNotEmpty() -> ActionRow("Allow alarms & reminders",
+                        "Schedules may start late.", onClick = activity::repairSchedule)
+                }
+            }
             scheduled.forEachIndexed { index, rule ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ScheduleCard(activity, rule, rule.id in activeIds, changesAllowed,
+                ScheduleCard(activity, rule, rule.id in activeIds, enforced, changesAllowed,
                     { activity.editSchedule(rule) }, { activity.toggleSchedule(rule) }, { activity.deleteSchedule(rule) })
             }
         }
@@ -225,7 +248,7 @@ private fun SessionCard(duration: DurationInput, edit: () -> Unit, label: String
 @Composable
 private fun BreakRow(activity: MainActivity, state: FocusSnapshot) {
     val b = state.breaks
-    if (!b.enabled || b.until > SystemClock.elapsedRealtime()) return
+    if (!b.enabled || state.hardEnforced || b.until > SystemClock.elapsedRealtime()) return
     val left = b.remaining()
     if (left > 0) GroupCard {
         ActionRow("Emergency break", value = "$left left", icon = "Clock", onClick = activity::offerBreak)
@@ -233,7 +256,7 @@ private fun BreakRow(activity: MainActivity, state: FocusSnapshot) {
 }
 
 @Composable
-private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean, changesAllowed: Boolean,
+private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean, enforced: Boolean, changesAllowed: Boolean,
                          onEdit: () -> Unit, onToggle: () -> Unit, onDelete: () -> Unit) {
     val ended = !rule.repeats() && rule.to <= System.currentTimeMillis()
     val colors = MaterialTheme.colorScheme
@@ -252,7 +275,8 @@ private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean, ch
             Caption(if (rule.repeats()) repeatingDaysLabel(rule.days) else durationLabel(rule.requestedDuration()))
         }
         when {
-            active -> Text("Active", color = colors.primary, style = MaterialTheme.typography.labelMedium)
+            active -> Text(if (enforced) "Active" else "Not running",
+                color = if (enforced) colors.primary else colors.error, style = MaterialTheme.typography.labelMedium)
             ended -> TextButton(onClick = onDelete, enabled = changesAllowed) { Text("Delete") }
             else -> Switch(rule.enabled, { onToggle() }, enabled = changesAllowed,
                 modifier = Modifier.semantics { contentDescription = "${rule.name} schedule" })
@@ -382,19 +406,18 @@ private fun RunningCard(title: String?, end: Long, detail: String?, showCountdow
                 }
             }
             val seconds = ((end - time + 999) / 1000).coerceAtLeast(0)
-            val days = seconds / 86400
-            val clock = String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600 % 24, seconds / 60 % 60, seconds % 60)
-            val prefix = if (days == 0L) "" else "${days}d "
+            val clock = DurationLabels.countdown(seconds)
             val measurer = rememberTextMeasurer()
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val style = remember(prefix, constraints.maxWidth, measurer) {
+                val style = remember(clock.length, constraints.maxWidth, measurer) {
                     val base = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.Medium,
                         letterSpacing = (-1).sp, fontFeatureSettings = "'tnum'")
-                    val width = measurer.measure(prefix + "88:88:88", base, softWrap = false).size.width
+                    val sample = "8".repeat(clock.length - 6) + ":88:88"
+                    val width = measurer.measure(sample, base, softWrap = false).size.width
                     val scale = (constraints.maxWidth.toFloat() / width).coerceIn(0.32f, 1f)
                     base.copy(fontSize = (44f * scale).sp, lineHeight = (54f * scale).sp)
                 }
-                Text(prefix + clock, style = style, maxLines = 1)
+                Text(clock, style = style, maxLines = 1)
             }
         }
         detail?.let { Text(it, style = MaterialTheme.typography.titleMedium) }

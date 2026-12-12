@@ -22,10 +22,14 @@ final class AppCatalog {
     static final class Entry {
         final String id;
         final String label;
+        final boolean listed;
+        final boolean available;
 
-        Entry(String id, String label) {
+        Entry(String id, String label, boolean listed, boolean available) {
             this.id = id;
             this.label = label;
+            this.listed = listed;
+            this.available = available;
         }
     }
 
@@ -121,14 +125,45 @@ final class AppCatalog {
         }
     }
 
-    static List<Entry> launchable(Context context) {
-        PackageManager pm = context.getPackageManager();
+    static Set<String> automatic(Context context, boolean allowlist) {
         Set<String> excluded = essentials(context);
+        if (allowlist) addAllowlistTools(context, excluded);
+        return excluded;
+    }
+
+    private static ApplicationInfo enabledApp(PackageManager pm, String id) {
+        try {
+            ApplicationInfo app = pm.getApplicationInfo(id, 0);
+            return app.enabled && (app.flags & ApplicationInfo.FLAG_INSTALLED) != 0 ? app : null;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return null;
+        }
+    }
+
+    static boolean hasSelectedApp(Context context, Set<String> selected, boolean allowlist) {
+        if (selected.isEmpty()) return false;
+        Set<String> excluded = automatic(context, allowlist);
+        PackageManager pm = context.getPackageManager();
+        for (String id : selected) {
+            if (!excluded.contains(id) && enabledApp(pm, id) != null) return true;
+        }
+        return false;
+    }
+
+    static List<Entry> choices(Context context, Set<String> selected, boolean allowlist) {
+        PackageManager pm = context.getPackageManager();
+        Set<String> excluded = automatic(context, allowlist);
         Map<String, Entry> entries = new LinkedHashMap<>();
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         for (ResolveInfo result : pm.queryIntentActivities(launcher, 0)) {
             String id = result.activityInfo.packageName;
-            if (!excluded.contains(id)) entries.putIfAbsent(id, new Entry(id, result.loadLabel(pm).toString()));
+            if (!excluded.contains(id)) entries.putIfAbsent(id, new Entry(id, result.loadLabel(pm).toString(), true, true));
+        }
+        // Keep previous choices removable without offering hidden apps or automatic tools.
+        for (String id : selected) {
+            if (excluded.contains(id) || entries.containsKey(id)) continue;
+            ApplicationInfo app = enabledApp(pm, id);
+            entries.put(id, new Entry(id, app == null ? id : app.loadLabel(pm).toString(), false, app != null));
         }
         List<Entry> list = new ArrayList<>(entries.values());
         Collator order = Collator.getInstance();

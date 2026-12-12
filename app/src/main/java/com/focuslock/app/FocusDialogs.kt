@@ -59,22 +59,50 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
     when (activity.sheet) {
         "updates" -> UpdateDialog(activity) { activity.sheet = "settings" }
         "settings" -> SettingsDialog(activity, state, close)
+        "live-diagnostics" -> {
+            val session = remember { state.softSessionId }
+            val back = { activity.sheet = "settings" }
+            FocusDialog("Live diagnostics", back, {
+                if (SoftBlocker.startLiveDiagnostics(session)) {
+                    close()
+                    activity.notify("Recording for up to 60 seconds. Open the affected app.")
+                } else {
+                    back()
+                    activity.notify("An active, connected Soft Lock is required.")
+                }
+            }, "Start recording") {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Caption("Soft Lock stays on. Open the affected app, then go to Settings → Live report.")
+                    Caption("For up to 60 seconds, records window types, numbers, links between windows and blocking decisions. No app IDs, screen text or URLs.")
+                    Caption("Only on this device. Clears 11 minutes after starting.")
+                    if (SoftBlocker.testReport() != null) Caption("Replaces the previous report.")
+                }
+            }
+        }
         "test-report" -> {
             val back = { activity.sheet = "settings" }
-            val report by produceState(SoftBlocker.testReport()) {
-                while (value != null) {
+            val live = remember { SoftBlocker.liveReport() }
+            val result by produceState(SoftBlocker.testReport() to SoftBlocker.liveSecondsLeft()) {
+                while (value.first != null) {
                     delay(1000)
-                    value = SoftBlocker.testReport()
+                    value = SoftBlocker.testReport() to SoftBlocker.liveSecondsLeft()
                 }
                 back()
             }
-            FocusDialog("Test report", back, {
+            FocusDialog(if (live) "Live report" else "Test report", back, {
                 SoftBlocker.clearTestReport()
                 back()
             }, "Clear report") {
-                Caption("Kept on this device for up to 11 minutes from the start of the test.")
+                if (result.second > 0) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Caption("Recording, ${result.second}s left", Modifier.weight(1f))
+                        TextButton(onClick = { SoftBlocker.stopLiveDiagnostics() }) { Text("Stop") }
+                    }
+                }
+                Caption("Kept on this device for up to 11 minutes from the start of recording.")
                 SelectionContainer(Modifier.weight(1f, fill = false)) {
-                    Text(report.orEmpty(), Modifier.verticalScroll(rememberScrollState()),
+                    Text(result.first.orEmpty(), Modifier.verticalScroll(rememberScrollState()),
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -97,7 +125,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
                 }
             }
         }
-        "rules" -> FocusDialog("Rules", close) {
+        "rules" -> FocusDialog(if (activity.pendingSoftTest) "1-minute test" else "Rules", activity::closeRules) {
             Column(Modifier.heightIn(max = dialogBodyHeight()).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SoftPolicyCard(activity.allowlist, { activity.allowlist = it; activity.saveSoftDraft() })
@@ -110,6 +138,9 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
                 }
                 if (activity.allowlist || activity.blockedSites.isNotEmpty()) {
                     GroupCard { ActionRow("More options") { activity.sheet = "rule-options" } }
+                }
+                if (activity.pendingSoftTest && activity.allowlist) {
+                    PrimaryButton("Continue", activity::afterRuleSelection)
                 }
             }
         }
@@ -167,18 +198,19 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             val title = if (allow) "Allowed apps" else "Blocked apps"
             val selected = if (allow) activity.allowedApps else activity.blockedApps
             val back = { activity.sheet = "rules" }
-            LoadApps(activity, title, back) { entries ->
-                AppPickerDialog(activity, title, entries, selected, allowBulkSelection = allow, close = back) {
+            LoadApps(activity, title, back, selected, allow) { entries ->
+                val editable = remember(entries, selected) { selected.intersect(entries.mapTo(mutableSetOf()) { it.id }) }
+                AppPickerDialog(activity, title, entries, editable, allowBulkSelection = allow, close = back) {
                     if (allow) activity.allowedApps = it else activity.blockedApps = it
                     activity.saveSoftDraft()
-                    back()
+                    activity.afterRuleSelection()
                 }
             }
         }
         "sites" -> SitesDialog("Blocked websites", activity.blockedSites, close = { activity.sheet = "rules" }) {
             activity.blockedSites = it
             activity.saveSoftDraft()
-            activity.sheet = "rules"
+            activity.afterRuleSelection()
         }
         "tighten", "tighten-apps", "tighten-sites" -> TightenRulesDialog(activity, state, close)
     }
@@ -194,7 +226,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (review.updated) Caption("Unlock time changed.")
-                Text(review.unlock ?: "No scheduled unlock in the next 7 days",
+                Text(review.unlock ?: "No upcoming unlock shown",
                     style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 review.extension?.let { Caption(it) }
             }
@@ -280,9 +312,16 @@ private fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close: 
                         if (soft) activity.startSoft(test = true) else activity.startHard(test = true)
                     }
                 }
-                if (SoftBlocker.testReport() != null) {
+                val hasReport = SoftBlocker.testReport() != null
+                val live = hasReport && SoftBlocker.liveReport()
+                if (soft && active && !state.soft.test && state.blockingConnected && !live &&
+                    state.breaks.until <= SystemClock.elapsedRealtime()) {
                     InsetDivider()
-                    ActionRow("Test report") { activity.sheet = "test-report" }
+                    ActionRow("Live diagnostics") { activity.sheet = "live-diagnostics" }
+                }
+                if (hasReport) {
+                    InsetDivider()
+                    ActionRow(if (live) "Live report" else "Test report") { activity.sheet = "test-report" }
                 }
                 if (!state.accessibility && Build.VERSION.SDK_INT >= 33 && soft) {
                     InsetDivider()
@@ -346,12 +385,9 @@ private fun TightenRulesDialog(activity: MainActivity, state: FocusSnapshot, clo
         }
         "tighten-apps" -> {
             val title = if (session.allowlist) "Remove allowed apps" else "Add blocked apps"
-            LoadApps(activity, title, back) { installed ->
-                val entries = remember(installed, session.apps, session.allowlist) {
-                    if (session.allowlist) {
-                        val byId = installed.associateBy { it.id }
-                        session.apps.map { byId[it] ?: AppCatalog.Entry(it, it) }.sortedBy { it.label.lowercase() }
-                    } else installed.filter { it.id !in session.apps }
+            LoadApps(activity, title, back, session.apps, session.allowlist) { choices ->
+                val entries = remember(choices, session.apps, session.allowlist) {
+                    choices.filter { (it.id in session.apps) == session.allowlist }
                 }
                 AppPickerDialog(activity, title, entries, emptySet(), close = back,
                     action = if (session.allowlist) "Remove" else "Add") {
@@ -370,9 +406,10 @@ private fun TightenRulesDialog(activity: MainActivity, state: FocusSnapshot, clo
 
 @Composable
 private fun LoadApps(activity: MainActivity, title: String, close: () -> Unit,
+                     selected: Set<String>, allowlist: Boolean,
                      content: @Composable (List<AppCatalog.Entry>) -> Unit) {
-    val apps by produceState<List<AppCatalog.Entry>?>(null, activity) {
-        value = withContext(Dispatchers.IO) { AppCatalog.launchable(activity) }
+    val apps by produceState<List<AppCatalog.Entry>?>(null, activity, selected, allowlist) {
+        value = withContext(Dispatchers.IO) { AppCatalog.choices(activity, selected, allowlist) }
     }
     val loaded = apps
     if (loaded == null) FocusDialog(title, close) {
@@ -403,15 +440,11 @@ private fun AppPickerDialog(
     val allListState = rememberLazyListState()
     val selectedListState = rememberLazyListState()
     val query = (if (selectedOnly) selectedQuery else allQuery).trim()
-    val allEntries = remember(applications, initialSelection) {
-        val ids = applications.mapTo(mutableSetOf()) { it.id }
-        // Keep older selections visible even if an app has been removed.
-        applications + (initialSelection - ids).sorted().map { AppCatalog.Entry(it, it) }
-    }
-    val entries = if (selectedOnly) allEntries else applications
-    val filtered = remember(entries, query, if (selectedOnly) selection else null) {
-        entries.filter { entry ->
-            (!selectedOnly || entry.id in selection) &&
+    val filtered = remember(applications, query, initialSelection, if (selectedOnly) selection else null) {
+        applications.filter { entry ->
+            // Previously saved, unlisted apps remain removable in Selected and Remove allowed apps.
+            val visible = if (selectedOnly) entry.id in selection else entry.listed || entry.id !in initialSelection
+            visible &&
                 (query.isEmpty() || entry.label.contains(query, ignoreCase = true) ||
                     entry.id.contains(query, ignoreCase = true))
         }
@@ -441,7 +474,7 @@ private fun AppPickerDialog(
                 state = if (selectedOnly) selectedListState else allListState,
                 modifier = Modifier.heightIn(max = height.coerceAtMost(360.dp))
             ) {
-                if (allowBulkSelection && !selectedOnly) {
+                if (allowBulkSelection || selectedOnly) {
                     item {
                         val ids = remember(filtered) { filtered.mapTo(mutableSetOf()) { it.id } }
                         val allSelected = selection.containsAll(ids)
@@ -452,7 +485,7 @@ private fun AppPickerDialog(
                             else -> "Select search results"
                         }
                         TextButton(onClick = {
-                            selection = if (allSelected) selection - ids else selection + ids
+                            selection = RuleSelection.toggleApps(selection, ids, query.isNotEmpty())
                         }, modifier = Modifier.fillMaxWidth()) { Text(label) }
                         InsetDivider()
                     }
@@ -471,7 +504,10 @@ private fun AppPickerDialog(
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                         icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(30.dp)) }
                             ?: Spacer(Modifier.size(30.dp))
-                        Text(entry.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.label, style = MaterialTheme.typography.bodyLarge)
+                            if (!entry.available) Caption("Unavailable")
+                        }
                         Checkbox(checked, onCheckedChange = null)
                     }
                 }
@@ -521,7 +557,16 @@ private fun SitesDialog(
         }
         if (errorLine == 0) applySites(hosts)
     }, action) {
-        Caption("One domain per line. Includes subdomains.")
+        val pages = remember(input.text) {
+            input.text.lineSequence().map { RuleSelection.pageDomain(it) }.filter { it.isNotEmpty() }.distinct().toList()
+        }
+        when (pages.size) {
+            0 -> Caption("One domain per line. Includes subdomains.")
+            1 -> Text("Blocks all of ${pages.first()} and its subdomains.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            else -> Text("These links block all ${pages.size} domains and their subdomains.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        }
         OutlinedTextField(input, {
             if (it.text != input.text) errorLine = 0
             input = it

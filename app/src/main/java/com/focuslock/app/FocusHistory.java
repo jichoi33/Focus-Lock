@@ -22,6 +22,7 @@ final class FocusHistory {
     private final boolean soft;
     private long recordedThrough;
     private long protectionEnd;
+    private long pausedUntil;
     private Map<String, Long> sessionEnds = Collections.emptyMap();
 
     FocusHistory(Context context, boolean soft) {
@@ -39,11 +40,15 @@ final class FocusHistory {
     }
 
     void sample(long elapsed, long end, Map<String, Long> activeSessions) {
+        sample(elapsed, end, activeSessions, 0L);
+    }
+
+    void sample(long elapsed, long end, Map<String, Long> activeSessions, long breakEnd) {
         if (soft) softTracker = this;
         else hardTracker = this;
         boolean sameWindow = end == protectionEnd
                 || (end > 0 && protectionEnd > 0 && Math.abs(end - protectionEnd) < 1000);
-        if (sameWindow && sessionEnds.keySet().equals(activeSessions.keySet())
+        if (sameWindow && pausedUntil == breakEnd && sessionEnds.keySet().equals(activeSessions.keySet())
                 && (end == 0 || elapsed - recordedThrough < SAVE_INTERVAL)) {
             protectionEnd = end;
             sessionEnds = activeSessions;
@@ -51,6 +56,7 @@ final class FocusHistory {
         }
         save(elapsed);
         protectionEnd = end;
+        pausedUntil = breakEnd;
         recordedThrough = elapsed;
         boolean newSessions = !activeSessions.isEmpty() && !sessionEnds.keySet().equals(activeSessions.keySet());
         sessionEnds = activeSessions;
@@ -74,11 +80,14 @@ final class FocusHistory {
     }
 
     private void save(long now) {
+        // A sleeping phone may not run the next callback until long after the break.
+        // Only this connected tracker can credit time since the scheduled resume.
+        long start = Math.max(recordedThrough, pausedUntil);
         long stop = Math.min(protectionEnd, now);
-        if (stop <= recordedThrough) return;
+        if (stop <= start) return;
         ZoneId zone = ZoneId.systemDefault();
         long endWall = System.currentTimeMillis() - (now - stop);
-        long cursor = endWall - (stop - recordedThrough);
+        long cursor = endWall - (stop - start);
         SharedPreferences.Editor update = prefs.edit();
         while (cursor < endWall) {
             LocalDate day = Instant.ofEpochMilli(cursor).atZone(zone).toLocalDate();
@@ -88,7 +97,7 @@ final class FocusHistory {
             cursor = next;
         }
         for (Map.Entry<String, Long> session : sessionEnds.entrySet()) {
-            long duration = Math.min(stop, session.getValue()) - recordedThrough;
+            long duration = Math.min(stop, session.getValue()) - start;
             if (duration <= 0) continue;
             String key = "protected/" + session.getKey();
             update.putLong(key, prefs.getLong(key, 0L) + duration);

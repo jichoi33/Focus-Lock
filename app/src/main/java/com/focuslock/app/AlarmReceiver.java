@@ -74,12 +74,8 @@ public final class AlarmReceiver extends BroadcastReceiver {
             EmergencyBreaks.resume(context, intent.getStringExtra("session"));
             return;
         }
-        if (LockNotifications.OPEN_SOFT_BREAK.equals(intent.getAction())) {
-            if (new SoftStore(context).sessionId().equals(intent.getStringExtra("session"))) {
-                EmergencyBreaks.begin(context);
-            }
-            return;
-        }
+        // Ignore a pre-update notification that used to start a break without confirmation.
+        if (LockNotifications.OPEN_SOFT_BREAK.equals(intent.getAction())) return;
         FocusStore store = new FocusStore(context);
         if (Intent.ACTION_TIME_CHANGED.equals(intent.getAction())) {
             EmergencyBreaks.rebase(context);

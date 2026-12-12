@@ -104,11 +104,16 @@ final class LockNotifications {
                 session.test ? "Soft Lock test" : paused ? "Emergency break" : "Soft Lock",
                 System.currentTimeMillis() + countdown, true).setTimeoutAfter(remaining);
         if (!session.test && (paused || EmergencyBreaks.current(context).available(SystemClock.elapsedRealtime()))) {
-            Intent action = new Intent(context, AlarmReceiver.class)
+            String sessionId = new SoftStore(context).sessionId();
+            Intent action = new Intent(context, paused ? AlarmReceiver.class : MainActivity.class)
                     .setAction(paused ? RESUME_SOFT : OPEN_SOFT_BREAK)
-                    .putExtra("session", new SoftStore(context).sessionId());
-            PendingIntent control = PendingIntent.getBroadcast(context, 24, action,
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                    .setData(android.net.Uri.fromParts("focuslock", sessionId, null))
+                    .putExtra("session", sessionId);
+            PendingIntent control = paused
+                    ? PendingIntent.getBroadcast(context, 24, action, PendingIntent.FLAG_IMMUTABLE)
+                    : PendingIntent.getActivity(context, 24,
+                            action.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                            PendingIntent.FLAG_IMMUTABLE);
             notification.addAction(new Notification.Action.Builder(null, paused ? "Resume" : "Emergency break", control).build());
         }
         manager.notify(SOFT_ID, notification.build());

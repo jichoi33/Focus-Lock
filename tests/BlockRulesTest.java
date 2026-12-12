@@ -127,16 +127,63 @@ public final class BlockRulesTest {
         gemini.recordActivity(32, search, true, 10200);
         check(!gemini.recordMenu(32, profile, 10250), "a menu cannot overwrite a known Search window");
 
-        TestTrace trace = new TestTrace(1000);
-        trace.add(1001, "app", 1, true, "Blocklist");
+        gemini.clear();
+        gemini.recordActivity(40, main, false, 10300);
+        gemini.observeForeground(40, true, false);
+        check(gemini.recordMenu(41, profile, 10301), "profile opens from Gemini");
+        gemini.observeForeground(41, true, false);
+        gemini.screenLocked();
+        gemini.screenLocked();
+        check(!gemini.allows(41, -1), "locking drops previous menu access");
+        check(!gemini.recordMenu(41, profile, 10400), "a profile event alone is not proof");
+        check(!gemini.restoreMenu(41, profile, 40, "other.app", "View", false), "an unrelated visible base is rejected");
+        check(!gemini.restoreMenu(42, profile, 40, BlockRules.GOOGLE, "View", false), "a new unrelated popup is rejected");
+        check(gemini.restoreMenu(41, profile, 40, BlockRules.GOOGLE, "View", false),
+                "the same profile can return over its visible Google-hosted Gemini base");
+        check(gemini.describe(41).contains("restored over #40"), "diagnostics show a restored profile");
+        gemini.observeForeground(41, true, false);
+        gemini.screenLocked();
+        check(gemini.restoreMenu(42, "Dialog", 40, BlockRules.GOOGLE, "View", true),
+                "an attached dialog may be detected before foreground Gemini after unlock");
+        gemini.observeForeground(42, true, false);
+        gemini.screenLocked();
+        gemini.leaveGemini();
+        check(!gemini.restoreMenu(42, "Dialog", 40, BlockRules.GOOGLE, "View", false),
+                "launching another app revokes the old menu relationship");
+        gemini.recordActivity(42, search, true, 10500);
+        check(!gemini.restoreMenu(42, profile, 40, BlockRules.GOOGLE, main, true), "Search cannot be restored as a menu");
+        check(!gemini.restoreMenu(44, profile, 42, BlockRules.GOOGLE, "View", true), "Search cannot act as a base");
+        check(!gemini.restoreMenu(44, profile, 43, BlockRules.GOOGLE, "View", true), "unidentified Google is not Gemini");
+        check(gemini.restoreMenu(44, profile, 43, BlockRules.GEMINI, "View", true), "a visible Gemini app can own a menu");
+        gemini.observeForeground(44, true, false);
+        gemini.screenLocked();
+        gemini.forget(44, 10800);
+        check(!gemini.restoreMenu(44, profile, 43, BlockRules.GEMINI, "View", false), "reused window IDs cannot restore menus");
+
+        TestTrace trace = new TestTrace(1000, false);
+        trace.add(1001, "app", 1, TestTrace.Decision.BLOCKED, "Blocklist");
         String sample = trace.report();
-        trace.add(1100, "app", 1, true, "Blocklist");
+        trace.add(1100, "app", 1, TestTrace.Decision.BLOCKED, "Blocklist");
         check(trace.report().equals(sample), "no repeated diagnostics for an unchanged window");
-        for (int i = 0; i < 55; i++) trace.add(2000+i, "other", i, false, "Allowlist");
+        for (int i = 0; i < 55; i++) trace.add(2000+i, "other", i, TestTrace.Decision.ALLOWED, "Allowlist");
         check(trace.report().split("\n\n").length == 50 && !trace.report().contains("Blocked"), "bounded diagnostics");
-        trace.add(61000, "expired", 3, true, "Blocklist");
+        trace.add(61000, "expired", 3, TestTrace.Decision.BLOCKED, "Blocklist");
         check(!trace.report().contains("expired"), "never trace beyond the test minute");
         check(!trace.expired(660999) && trace.expired(661000), "report lifetime is eleven minutes including the test");
+        TestTrace live = new TestTrace(1000, true);
+        check(live.secondsLeft(1000) == 60 && live.secondsLeft(60999) == 1 && live.secondsLeft(61000) == 0,
+                "live reporting ends at 60 seconds");
+        live.add(1001, BlockRules.GOOGLE, 40, TestTrace.Decision.WAITING, "Google window, no verified link");
+        live.add(1100, BlockRules.GOOGLE, 40, TestTrace.Decision.ALLOWED, "Gemini menu attached to #39");
+        live.add(1200, "private.app", 43, TestTrace.Decision.BLOCKED, "Allowlist");
+        live.add(2100, "private.app", 43, TestTrace.Decision.HOME, "Soft Lock");
+        String diagnostic = live.report();
+        check(!diagnostic.contains(BlockRules.GOOGLE) && !diagnostic.contains("private.app"), "no app IDs in live reports");
+        check(diagnostic.contains("Waiting") && diagnostic.contains("Allowed") && diagnostic.contains("Blocked")
+                && diagnostic.contains("Home requested"), "live diagnostics distinguish transitions from home requests");
+        live.stop();
+        live.add(2200, "next", 44, TestTrace.Decision.ALLOWED, "Blocklist");
+        check(live.secondsLeft(2200) == 0 && live.report().equals(diagnostic), "stopping keeps the report but ends collection");
         Set<String> selected = Collections.singleton("com.example.study");
         Set<String> essential = Collections.singleton("com.example.home");
         check(!BlockRules.appBlocked("com.example.study", true, selected, essential),

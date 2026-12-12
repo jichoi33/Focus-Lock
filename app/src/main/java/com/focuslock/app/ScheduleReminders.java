@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.service.notification.StatusBarNotification;
 
+import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -43,7 +44,9 @@ final class ScheduleReminders {
 
     static void cancel(Context context) {
         context.getSystemService(AlarmManager.class).cancel(alarm(context));
-        removeOldNotifications(context.getSystemService(NotificationManager.class), java.util.Collections.emptySet());
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        for (String key : visibleKeys(notifications)) notifications.cancel(key, NOTIFICATION_ID);
+        context.getSharedPreferences("schedule_reminders", Context.MODE_PRIVATE).edit().remove("delivered").apply();
     }
 
     static void schedule(Context context, Rule.State state) {
@@ -57,9 +60,10 @@ final class ScheduleReminders {
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         SharedPreferences prefs = context.getSharedPreferences("schedule_reminders", Context.MODE_PRIVATE);
         Set<String> delivered = prefs.getStringSet("delivered", java.util.Collections.emptySet());
-        Set<String> current = new HashSet<>();
+        Set<String> visible = visibleKeys(notifications);
         Set<String> sent = new HashSet<>();
-        for (Rule.Window window : state.upcoming) {
+        boolean use24Hour = ClockLabels.is24Hour(context);
+        for (Rule.Window window : state.reminderStarts()) {
             if (window.start <= now) continue;
             long remindAt = window.start - LEAD_TIME;
             if (remindAt > now) {
@@ -67,12 +71,20 @@ final class ScheduleReminders {
                 continue;
             }
             String key = window.key();
-            current.add(key);
-            if (!delivered.contains(key)) notify(context, notifications, key, window, now);
+            long end = state.releaseAfter(window.end, window.start, ZoneId.systemDefault()).end;
+            String range = ClockLabels.dateTime(window.start, use24Hour) + " → "
+                    + (end > 0 ? ClockLabels.dateTime(end, use24Hour) : "No upcoming unlock shown");
+            String revision = key + "/" + range + "/" + window.rule.name;
+            // Update the same notification quietly. Never revive a dismissed reminder.
+            if (!delivered.contains(revision) && (!delivered.contains(key) || visible.contains(key))) {
+                notify(context, notifications, key, window, now, range);
+            }
             sent.add(key);
+            sent.add(revision);
+            visible.remove(key);
         }
         if (!sent.equals(delivered)) prefs.edit().putStringSet("delivered", sent).apply();
-        removeOldNotifications(notifications, current);
+        for (String key : visible) notifications.cancel(key, NOTIFICATION_ID);
 
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         PendingIntent event = alarm(context);
@@ -92,18 +104,16 @@ final class ScheduleReminders {
         alarms.set(AlarmManager.RTC_WAKEUP, next, event);
     }
 
-    private static void removeOldNotifications(NotificationManager manager, Set<String> current) {
+    private static Set<String> visibleKeys(NotificationManager manager) {
+        Set<String> visible = new HashSet<>();
         for (StatusBarNotification notification : manager.getActiveNotifications()) {
-            if (notification.getId() == NOTIFICATION_ID && !current.contains(notification.getTag())) {
-                manager.cancel(notification.getTag(), NOTIFICATION_ID);
-            }
+            if (notification.getId() == NOTIFICATION_ID) visible.add(notification.getTag());
         }
+        return visible;
     }
 
-    private static void notify(Context context, NotificationManager manager, String key, Rule.Window window, long now) {
-        boolean use24Hour = ClockLabels.is24Hour(context);
-        String range = ClockLabels.dateTime(window.start, use24Hour) + " → "
-                + ClockLabels.dateTime(window.end, use24Hour);
+    private static void notify(Context context, NotificationManager manager, String key,
+                               Rule.Window window, long now, String range) {
         String name = window.rule.name == null || window.rule.name.trim().isEmpty() ? "Scheduled Hard Lock" : window.rule.name;
         Intent openSchedule = new Intent(context, MainActivity.class).setAction(LockNotifications.OPEN_SCHEDULE)
                 .setData(Uri.fromParts("focuslock", key, null))
@@ -119,6 +129,7 @@ final class ScheduleReminders {
                 .setContentIntent(open)
                 .setTimeoutAfter(window.start - now)
                 .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
                 .build());
     }
 }

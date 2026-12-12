@@ -14,6 +14,7 @@ final class Rule {
     static final int MAX_LOCK_MINUTES = MAX_LOCK_DAYS * DAY;
     static final long MINUTE = 60_000L;
     static final String QUICK_ID = "quick";
+    private static final long EXTEND_BY = 10 * MINUTE;
 
     String id = UUID.randomUUID().toString();
     String name;
@@ -124,6 +125,11 @@ final class Rule {
             return rule.id + "/" + (rule.quick() ? rule.from : start);
         }
 
+        // The session alone is not enough. A double tap must not extend the new deadline.
+        String extensionToken() {
+            return key() + "/" + rule.timer.boot + "/" + elapsedEnd;
+        }
+
         Window(Rule rule, long start, long end) {
             this(rule, start, end, 0L);
         }
@@ -133,6 +139,36 @@ final class Rule {
             this.start = start;
             this.end = end;
             this.elapsedEnd = elapsedEnd;
+        }
+    }
+
+    static final class Extension {
+        final String token;
+        final Rule updated;
+        final long unlock;
+        final boolean needsConfirmation;
+        private final long expires;
+        private final ZoneId zone;
+
+        Extension(Window quick, long now, long elapsed, ZoneId zone, long duration, long before, long after) {
+            token = quick.extensionToken();
+            updated = quick.rule.copy();
+            updated.timer = TimedDeadline.start(quick.rule.timer.boot, elapsed, now, duration);
+            updated.to = updated.timer.wallEnd;
+            unlock = after;
+            needsConfirmation = after == 0 || after > before + EXTEND_BY;
+            expires = elapsed + MINUTE;
+            this.zone = zone;
+        }
+
+        boolean current(String activeToken, long elapsed) {
+            return token.equals(activeToken) && elapsed < expires;
+        }
+
+        boolean approvedBy(Extension reviewed, long elapsed) {
+            if (reviewed == null) return !needsConfirmation;
+            return reviewed.current(token, elapsed)
+                    && zone.equals(reviewed.zone) && unlock == reviewed.unlock;
         }
     }
 
@@ -158,6 +194,42 @@ final class Rule {
             return end;
         }
 
+        Window quickLock() {
+            for (Window window : active) {
+                if (window.rule.quick() && !window.rule.test && window.rule.timer != null) return window;
+            }
+            return null;
+        }
+
+        Extension quickExtension(long now, long elapsed, ZoneId zone) {
+            Window quick = quickLock();
+            if (quick == null || quick.elapsedEnd <= elapsed) return null;
+            long remaining = quick.elapsedEnd - elapsed;
+            long duration = Math.min(remaining + EXTEND_BY, MAX_LOCK_MINUTES * MINUTE);
+            if (duration <= remaining) return null;
+            long before = releaseAfter(activeEnd(), now, zone).end;
+            long after = releaseAfter(now + duration, now, zone).end;
+            return new Extension(quick, now, elapsed, zone, duration, before, after);
+        }
+
+        private List<Window> orderedUpcoming() {
+            List<Window> ordered = new ArrayList<>(upcoming);
+            ordered.sort(java.util.Comparator.comparingLong(window -> window.start));
+            return ordered;
+        }
+
+        // A reminder belongs to the first window after a real gap, even if the
+        // schedules were saved out of order. Keep each actual alarm independent.
+        List<Window> reminderStarts() {
+            List<Window> starts = new ArrayList<>();
+            long covered = activeEnd();
+            for (Window window : orderedUpcoming()) {
+                if (window.start > covered) starts.add(window);
+                covered = Math.max(covered, window.end);
+            }
+            return starts;
+        }
+
         Release releaseAfter(long initialEnd, long start, ZoneId zone) {
             long end = initialEnd;
             Window extension = null;
@@ -167,9 +239,7 @@ final class Rule {
                     extension = window;
                 }
             }
-            List<Window> ordered = new ArrayList<>(upcoming);
-            ordered.sort(java.util.Comparator.comparingLong(window -> window.start));
-            for (Window window : ordered) {
+            for (Window window : orderedUpcoming()) {
                 if (window.start > end) break;
                 if (window.end > end) {
                     end = window.end;

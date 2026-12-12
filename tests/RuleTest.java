@@ -170,8 +170,77 @@ public final class RuleTest {
         equal(0, Rule.continuousSchedule(Arrays.asList(weekend), school).size(), "ignore disabled schedules");
         equal(0, Rule.continuousSchedule(Arrays.asList(school), weekend).size(), "disabling is always possible");
         equal(0, Rule.continuousSchedule(Arrays.asList(school), first).size(), "one-time does not repeat");
-        System.out.println("Scheduling and weekly continuity assertions passed");
+        quickExtensions();
+        reminderGroups();
+        System.out.println("Scheduling, extensions, reminders and weekly continuity assertions passed");
 
+    }
+
+    private static void quickExtensions() {
+        long now = at("2026-11-17T21:40:00");
+        long elapsed = 100_000L;
+        int boot = 4;
+        Rule night = new Rule().withRepeatTimes(127, 22 * 60, 7 * 60);
+        Rule quick = new Rule();
+        quick.id = Rule.QUICK_ID;
+        quick.from = now;
+        for (int minutes : new int[]{9, 10, 15}) {
+            quick.timer = TimedDeadline.start(boot, elapsed, now, minutes * Rule.MINUTE);
+            quick.to = quick.timer.wallEnd;
+            Rule.State state = Rule.at(Arrays.asList(night, quick), now, elapsed, boot, SEOUL);
+            Rule.Extension plan = state.quickExtension(now, elapsed, SEOUL);
+            equal(quick.to + 10 * Rule.MINUTE, plan.updated.to, "only the quick timer gains ten minutes");
+            equal(now + minutes * Rule.MINUTE, quick.to, "preview leaves the original timer unchanged");
+            if (minutes == 9) {
+                equal(at("2026-11-17T21:59:00"), plan.unlock, "one-minute gap remains");
+                if (!plan.approvedBy(null, elapsed)) throw new AssertionError("safe extension needs one tap");
+                continue;
+            }
+            equal(at("2026-11-18T07:00:00"), plan.unlock, "touching or overlapping a schedule shows its end");
+            if (plan.approvedBy(null, elapsed)) throw new AssertionError("overnight extension requires confirmation");
+            Rule.Extension confirmed = Rule.at(Arrays.asList(quick, night), now + 500, elapsed + 500, boot, SEOUL)
+                    .quickExtension(now + 500, elapsed + 500, SEOUL);
+            if (!confirmed.approvedBy(plan, elapsed + 500)) throw new AssertionError("unchanged preview accepted");
+            if (confirmed.approvedBy(plan, elapsed + Rule.MINUTE)) throw new AssertionError("expired preview rejected");
+            Rule longer = night.withRepeatTimes(127, 22 * 60, 8 * 60);
+            Rule.Extension changed = Rule.at(Arrays.asList(quick, longer), now, elapsed, boot, SEOUL)
+                    .quickExtension(now, elapsed, SEOUL);
+            if (changed.approvedBy(plan, elapsed)) throw new AssertionError("changed release needs new confirmation");
+            Rule.State extended = Rule.at(Arrays.asList(night, confirmed.updated), now, elapsed, boot, SEOUL);
+            if (plan.current(extended.quickLock().extensionToken(), elapsed)) {
+                throw new AssertionError("repeated taps cannot reuse a previous timer deadline");
+            }
+            if (!extended.quickExtension(now, elapsed, SEOUL).approvedBy(null, elapsed)) {
+                throw new AssertionError("an already connected schedule does not add a second warning");
+            }
+        }
+        quick.test = true;
+        if (Rule.at(Collections.singletonList(quick), now, elapsed, boot, SEOUL)
+                .quickExtension(now, elapsed, SEOUL) != null) throw new AssertionError("tests cannot be extended");
+    }
+
+    private static void reminderGroups() {
+        long now = at("2026-11-17T21:55:00");
+        Rule first = new Rule().withRepeatTimes(2, 22 * 60, 23 * 60);
+        Rule second = new Rule().withRepeatTimes(2, 23 * 60, 7 * 60);
+        Rule.State grouped = Rule.at(Arrays.asList(second, first), now, SEOUL);
+        Rule.Window head = grouped.reminderStarts().get(0);
+        equal(at("2026-11-17T22:00:00"), head.start, "the earliest reminder wins regardless of save order");
+        equal(at("2026-11-18T07:00:00"), grouped.releaseAfter(head.end, head.start, SEOUL).end,
+                "the reminder shows the actual release of adjacent schedules");
+        equal(at("2026-11-24T22:00:00"), grouped.reminderStarts().get(1).start, "one reminder per continuous lock");
+        Rule.State active = Rule.at(Arrays.asList(first, second), head.start, SEOUL);
+        equal(at("2026-11-24T22:00:00"), active.reminderStarts().get(0).start,
+                "no second reminder midway through an active lock");
+        equal(at("2026-11-17T23:00:00"), active.nextWall, "merging reminders preserves actual alarms");
+        Rule shorter = first.withRepeatTimes(2, 22 * 60, 23 * 60 - 1);
+        Rule.State split = Rule.at(Arrays.asList(second, shorter), now, SEOUL);
+        Rule.Window edited = split.reminderStarts().get(0);
+        if (!head.key().equals(edited.key())) throw new AssertionError("the existing notification can be updated");
+        equal(at("2026-11-17T22:59:00"), split.releaseAfter(edited.end, edited.start, SEOUL).end,
+                "editing the end updates the reminder even if its key is unchanged");
+        equal(at("2026-11-17T23:00:00"), split.reminderStarts().get(1).start,
+                "a one-minute gap gets a separate second reminder");
     }
 
     private static Rule.State state(Rule rule, long time) {
