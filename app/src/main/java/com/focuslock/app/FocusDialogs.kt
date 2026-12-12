@@ -181,25 +181,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
         }
         "breaks" -> BreaksDialog(activity, state, close)
         "schedules" -> if (activity.schedule == null) ScheduleList(activity, state, close)
-        "extend" -> {
-            var duration by remember { mutableStateOf(DurationInput.of(10)) }
-            val sessionId = remember { state.softSessionId }
-            FocusDialog("Add time", close, onConfirm = { activity.reviewSoftExtension(duration, sessionId) }, confirmLabel = "Add time", bottom = true) {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    DurationFields(duration) { duration = it }
-                    val end = state.soft.timer.elapsedEnd + (duration.total ?: 0) * Rule.MINUTE
-                    val at by produceState(SessionClock(activity), end) {
-                        while (true) {
-                            value = SessionClock(activity)
-                            delay(Rule.MINUTE - value.wall % Rule.MINUTE)
-                        }
-                    }
-                    Text(ClockLabels.deadline(at.wall + (end - at.elapsed), at.wall, activity.use24Hour, "Ends"),
-                        Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally),
-                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
+        "extend" -> SoftExtensionDialog(activity, state, close)
         "apps" -> {
             val allow = activity.allowlist
             val title = if (allow) "Allowed apps" else "Blocked apps"
@@ -243,11 +225,15 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
     activity.prompt?.let { prompt ->
         val dismiss = { activity.prompt = null }
         val cancel = { dismiss(); prompt.cancel() }
-        if (prompt.duration != null) {
+        if (prompt.duration != null || prompt.extension != null) {
             FocusDialog(prompt.title, cancel, { dismiss(); prompt.confirm() }, prompt.action, bottom = true) {
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TimerValue(prompt.duration, size = 36, centered = true)
+                    prompt.duration?.let { TimerValue(it, size = 36, centered = true) }
+                    prompt.extension?.let {
+                        Text("+${it.label}", Modifier.align(Alignment.CenterHorizontally),
+                            style = MaterialTheme.typography.headlineLarge)
+                    }
                     Text(prompt.text, style = MaterialTheme.typography.titleMedium)
                 }
             }
@@ -306,6 +292,59 @@ internal fun FocusDialog(
                     }
                     content()
                     if (onConfirm != null) PrimaryButton(confirmLabel, onConfirm)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoftExtensionDialog(activity: MainActivity, state: FocusSnapshot, close: () -> Unit) {
+    val sessionId = remember { state.softSessionId }
+    if (sessionId != state.softSessionId || state.soft.test || !state.soft.active(SystemClock.elapsedRealtime())) {
+        LaunchedEffect(Unit) { close() }
+        return
+    }
+    var selected by remember { mutableStateOf(SoftExtension.DEFAULT) }
+    val end = selected.newEnd(state.soft.timer.elapsedEnd)
+    val clock by produceState(SessionClock(activity)) {
+        while (true) {
+            value = SessionClock(activity)
+            delay(Rule.MINUTE - value.wall % Rule.MINUTE)
+        }
+    }
+    FocusDialog("Add time", close, onConfirm = { activity.reviewSoftExtension(selected, sessionId) },
+        confirmLabel = "Add ${selected.label}", bottom = true) {
+        Text(ClockLabels.deadline(clock.wall + (end - clock.elapsed), clock.wall, activity.use24Hour, "Ends"),
+            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+            val cellWidth = 82.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val columns = when {
+                maxWidth >= cellWidth * 3 + 16.dp -> 3
+                maxWidth >= cellWidth * 2 + 8.dp -> 2
+                else -> 1
+            }
+            val rows = remember(columns) { SoftExtension.values().toList().chunked(columns) }
+            val colors = MaterialTheme.colorScheme
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                rows.forEach { row ->
+                    if (row.first() == SoftExtension.ONE_DAY) Spacer(Modifier.height(0.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { choice ->
+                            val checked = choice == selected
+                            Surface(selected = checked, onClick = { selected = choice },
+                                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (checked) colors.primary else colors.surfaceContainerHighest,
+                                contentColor = if (checked) colors.onPrimary else colors.onSurface) {
+                                Box(Modifier.heightIn(min = 50.dp).padding(4.dp), contentAlignment = Alignment.Center) {
+                                    Text(choice.label, style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (checked) FontWeight.Bold else FontWeight.Medium)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -115,13 +115,14 @@ final class SoftStore {
         SessionUninstallPolicy.reconcile(context, new FocusStore(context).state(clock), read(), clock);
     }
 
-    boolean extend(int minutes, String expectedId, long expectedEnd) {
+    boolean extend(SoftExtension extension, String expectedId, long expectedEnd) {
         SessionClock clock = new SessionClock(context);
         TimedDeadline current = deadline(clock, false);
-        long remaining = current.elapsedEnd - clock.elapsed;
-        if (!sessionId().equals(expectedId) || current.elapsedEnd != expectedEnd) return false;
-        if (remaining <= 0 || minutes < 1 || minutes > Rule.MAX_LOCK_MINUTES) return false;
-        putDeadline(prefs.edit(), clock.start(remaining + minutes * Rule.MINUTE)).apply();
+        if (!sessionId().equals(expectedId) || current.elapsedEnd != expectedEnd || current.elapsedEnd <= clock.elapsed) {
+            return false;
+        }
+        long newEnd = extension.newEnd(current.elapsedEnd);
+        putDeadline(prefs.edit(), clock.start(newEnd - clock.elapsed)).apply();
         reconcilePolicy();
         return true;
     }

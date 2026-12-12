@@ -97,7 +97,6 @@ private enum class GlyphPath(val path: String) {
     Lock("M7 10V7a5 5 0 0 1 10 0v3 M6 10h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2 Z M12 15v2"),
     Sliders("M5 3v3 M5 10v11 M12 3v9 M12 16v5 M19 3v2 M19 9v12 M3 8h4 M10 14h4 M17 7h4"),
     Chev("m9 6 6 6-6 6"),
-    Unlocked("M7 10V7a5 5 0 0 1 9.8-1.4 M6 10h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2 Z M12 15v2"),
     Edit("M16.5 4.5l3 3 M4 16 17 3a2.2 2.2 0 0 1 3 3L7 19l-4 1z"),
     List("M3 7l2 2 4-4 M3 16l2 2 4-4 M13 7h8 M13 16h8"),
     Calendar("M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M7 3v4 M17 3v4 M3 11h18"),

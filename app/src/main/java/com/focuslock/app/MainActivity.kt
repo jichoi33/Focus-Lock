@@ -61,6 +61,7 @@ internal data class DurationInput(val hours: String = "0", val minutes: String =
 internal data class Prompt(
     val title: String, val text: String, val action: String,
     val duration: String? = null,
+    val extension: SoftExtension? = null,
     val cancel: () -> Unit = {}, val testDiagnostics: ((Boolean) -> Unit)? = null,
     val confirm: () -> Unit
 )
@@ -739,8 +740,7 @@ class MainActivity : ComponentActivity() {
         return false
     }
 
-    internal fun reviewSoftExtension(duration: DurationInput, sessionId: String) {
-        val minutes = duration.total ?: return invalidDuration()
+    internal fun reviewSoftExtension(extension: SoftExtension, sessionId: String) {
         val session = softStore.read()
         val clock = SessionClock(this)
         sheet = null
@@ -748,7 +748,7 @@ class MainActivity : ComponentActivity() {
             notify("This Soft Lock session has ended.")
             return
         }
-        val newEnd = session.timer.elapsedEnd + minutes * Rule.MINUTE
+        val newEnd = extension.newEnd(session.timer.elapsedEnd)
         fun deadline(at: SessionClock): String {
             val currentEnd = at.wall + (session.timer.elapsedEnd - at.elapsed)
             val proposedEnd = at.wall + (newEnd - at.elapsed)
@@ -759,10 +759,9 @@ class MainActivity : ComponentActivity() {
                 ClockLabels.deadline(first.start, at.wall, use24Hour, "Hard Lock starts")
         }
         val reviewed = deadline(clock)
-        val amount = durationLabel(minutes)
-        prompt = Prompt("Extend Soft Lock?", "$reviewed.", "Add", duration = "+$amount") {
-            if (deadline(SessionClock(this)) != reviewed) reviewSoftExtension(duration, sessionId)
-            else if (!softStore.extend(minutes, sessionId, session.timer.elapsedEnd)) {
+        prompt = Prompt("Extend Soft Lock?", "$reviewed.", "Add", extension = extension) {
+            if (deadline(SessionClock(this)) != reviewed) reviewSoftExtension(extension, sessionId)
+            else if (!softStore.extend(extension, sessionId, session.timer.elapsedEnd)) {
                 notify("The session ended or changed. Check the current timer.")
             }
         }
