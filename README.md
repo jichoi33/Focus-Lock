@@ -17,6 +17,8 @@
 
 ## Choose a lock
 
+Focus Lock opens on **Soft Lock**. Swipe right across the timer to switch to **Hard Lock** and left to return. You can also tap either tab. Switching views leaves both timers and any running locks unchanged.
+
 | Mode | What it does | What Android needs |
 | --- | --- | --- |
 | **Hard Lock** | Returns the phone to the Android lock screen if you unlock it during a session. Start a timer or set a one-time or repeating schedule. | A PIN, pattern, or password and device admin access. Scheduled locks need permission for alarms and reminders. |
@@ -98,7 +100,7 @@ For Hard Lock, enable **Settings → Celebration on unlock** to see the result w
 
 In **Statistics**, switch between **Soft Lock** and **Hard Lock** while keeping the same period. The home tab stays unchanged. Choose **Last 7 days** to see the date range or **All time** for lifetime totals. Both periods show daily protected time, sessions started and average protected time per calendar day. Today is underlined. Tap a bar in **Last 7 days** to see the date, protected time and number of sessions started that day. Tap it again to hide the details.
 
-Statistics exclude one-minute tests and emergency breaks. If the phone sleeps through the end of a break, counting resumes from its scheduled end as long as the service stays connected.
+The report refreshes when Focus Lock saves new activity or the local date changes. Statistics exclude one-minute tests and emergency breaks. If the phone sleeps through the end of a break, counting resumes from its scheduled end as long as the service stays connected.
 
 <details>
 <summary>How Android permissions affect a lock</summary>
@@ -125,6 +127,8 @@ Use **JDK 17 or 21** and **Android SDK 35**. Open the project in Android Studio 
 ```
 
 Run the standalone Java regression tests with `bash tests/run.sh` on JDK 17 or later.
+
+To check swipes and rotation, install the APK on a fresh, unlocked phone emulator with no active locks. Run `python3 tests/android_smoke.py emulator-5554` with the serial from `adb devices`. The test opens the time editor, rotates the screen, cancels the edit and restores the emulator’s rotation settings.
 
 The two celebration landscapes are bundled as WebP files. Jetpack Compose draws the animated effects on the device.
 

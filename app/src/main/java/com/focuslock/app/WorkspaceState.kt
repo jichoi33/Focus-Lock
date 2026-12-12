@@ -1,6 +1,7 @@
 package com.focuslock.app
 
 import android.os.Bundle
+import androidx.compose.runtime.saveable.listSaver
 
 internal enum class Sheet(val key: String) {
     Settings("settings"),
@@ -45,6 +46,10 @@ internal data class DurationInput(val hours: String = "0", val minutes: String =
         }
 
     companion object {
+        val Saver = listSaver<DurationInput, String>(
+            save = { listOf(it.hours, it.minutes) },
+            restore = { DurationInput(it[0], it[1]) }
+        )
         fun of(total: Int) = DurationInput((total / 60).toString(), (total % 60).toString())
     }
 }

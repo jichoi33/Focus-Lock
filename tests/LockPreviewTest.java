@@ -58,6 +58,8 @@ public final class LockPreviewTest {
         check(overlap(at("16T23:00"), repeat(127, 0, 0)).unlock() == 0, "unknown release");
         var future = LockPreview.soft(List.of(wed), NOW, 0, 1, SEOUL, at("29T23:00"), at("30T23:00"));
         check(future.unlock() == at("31T07:00"), "repeated extensions past two weeks");
+        var week = overlap(at("22T23:00"), repeat(2, 22, 7), repeat(4, 7, 11));
+        check(week.unlock() == at("23T11:00"), "seven-day Soft Lock ending in a connected overnight chain");
         ZoneId ny = ZoneId.of("America/New_York");
         var spring = LockPreview.schedule(List.of(), repeat(32, 9, 9),
                 local("2026-03-06T20:00", ny), 0, 1, ny);

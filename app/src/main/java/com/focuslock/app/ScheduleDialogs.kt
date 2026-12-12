@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -43,10 +42,7 @@ internal fun ScheduleDialog(activity: MainActivity, rule: Rule) {
     var startMinute by rememberSaveable { mutableIntStateOf(rule.startMinute) }
     var endMinute by rememberSaveable { mutableIntStateOf(rule.repeatEndMinute()) }
     var firstAt by rememberSaveable { mutableLongStateOf(rule.from) }
-    var duration by rememberSaveable(stateSaver = listSaver(
-        save = { listOf(it.hours, it.minutes) },
-        restore = { DurationInput(it[0], it[1]) }
-    )) { mutableStateOf(originalDuration) }
+    var duration by rememberSaveable(stateSaver = DurationInput.Saver) { mutableStateOf(originalDuration) }
     var dateDialog by rememberSaveable { mutableStateOf(false) }
     var timeField by rememberSaveable { mutableStateOf<String?>(null) }
     var dateDay by rememberSaveable {

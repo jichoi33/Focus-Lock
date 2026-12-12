@@ -76,8 +76,10 @@ public final class SoftSessionTest {
     }
 
     private static void checkRulesAndExtension() {
+        FocusService.hardEnforcedUntil = 0;
         SystemClock.now = MINUTE;
-        SoftStore store = new SoftStore(new Context());
+        Context disk = new Context();
+        SoftStore store = new SoftStore(disk);
         Set<String> allowed = Set.of("maps", "calendar");
         Set<String> blocked = Set.of("social");
         Set<String> sites = Set.of("example.org");
@@ -97,6 +99,22 @@ public final class SoftSessionTest {
         check(store.extend(SoftExtension.ONE_DAY, session, deadline), "add one day");
         check(!store.extend(SoftExtension.ONE_DAY, session, deadline), "no duplicate extension");
         check(store.read().timer.elapsedEnd == deadline + Rule.DAY * MINUTE, "24 elapsed hours");
+        store = new SoftStore(disk);
+        check(store.sessionId().equals(session) && store.read().timer.elapsedEnd == deadline + Rule.DAY * MINUTE,
+                "reopening the store preserves the extended deadline");
+        check(store.read().allowlist && store.read().apps.equals(Set.of("calendar"))
+                && store.read().allowBrowserTabs && !store.draftAllowlist(), "session and draft survive independently");
+        check(!store.extend(SoftExtension.ONE_DAY, session, deadline), "reject replay after relaunch");
+        for (int i = 0; i < 3; i++) {
+            check(EmergencyBreaks.begin(disk, session), "spend daily allowance");
+            check(EmergencyBreaks.resume(disk, session), "resume before midnight");
+        }
+        check(!EmergencyBreaks.begin(disk, session), "exhausted after three breaks");
+        SystemClock.now = Rule.DAY * MINUTE;
+        check(EmergencyBreaks.current(disk).remaining() == 3, "multi-day session refills at midnight");
+        check(EmergencyBreaks.begin(disk, session) && EmergencyBreaks.current(disk).remaining() == 2,
+                "new allowance can be used exactly once per request");
+        check(EmergencyBreaks.resume(disk, session), "resume after midnight");
         SystemClock.now = store.read().timer.elapsedEnd;
         check(!store.tighten(session, true, allowed, Set.of()), "expired session");
         store.start(END, blocked, sites, true, false, false);

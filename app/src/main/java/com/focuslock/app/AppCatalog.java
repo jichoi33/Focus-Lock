@@ -58,14 +58,7 @@ final class AppCatalog {
 
     static void addAllowlistTools(Context context, Set<String> packages) {
         PackageManager pm = context.getPackageManager();
-        for (String id : Arrays.asList(
-                "com.samsung.accessibility", "com.samsung.android.setting.multisound",
-                "com.samsung.android.lool", "com.samsung.android.sm", "com.samsung.android.sm_cn",
-                "com.samsung.android.app.smartcapture", "com.samsung.android.clipboarduiservice",
-                "com.samsung.android.app.clipboardedge", "com.samsung.android.biometrics.app.setting",
-                "com.android.intentresolver", "com.google.android.intentresolver")) {
-            addSystemApp(pm, packages, id);
-        }
+        SystemTools.addVerified(packages, id -> isSystemApp(pm, id));
         // A picker can also be a full gallery or file manager. Launcher apps remain user choices.
         for (Intent intent : Arrays.asList(new Intent(Intent.ACTION_CHOOSER),
                 new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), new Intent(Settings.ACTION_SOUND_SETTINGS),
@@ -106,7 +99,7 @@ final class AppCatalog {
             }
         }
         // AOSP Settings binds its suggestions service by component, without an intent filter.
-        addSystemApp(pm, packages, "com.android.settings.intelligence");
+        if (isSystemApp(pm, "com.android.settings.intelligence")) packages.add("com.android.settings.intelligence");
         Intent suggestions = new Intent("android.service.settings.suggestions.SuggestionService");
         for (ResolveInfo service : pm.queryIntentServices(suggestions, PackageManager.MATCH_SYSTEM_ONLY)) {
             packages.add(service.serviceInfo.packageName);
@@ -114,14 +107,12 @@ final class AppCatalog {
         return packages;
     }
 
-    private static void addSystemApp(PackageManager pm, Set<String> packages, String id) {
+    private static boolean isSystemApp(PackageManager pm, String id) {
         try {
             ApplicationInfo app = pm.getApplicationInfo(id, 0);
-            if ((app.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) {
-                packages.add(id);
-            }
+            return (app.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
         } catch (PackageManager.NameNotFoundException ignored) {
-            // This system component is optional.
+            return false;
         }
     }
 

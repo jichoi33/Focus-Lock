@@ -6,17 +6,18 @@ import java.util.Set;
 
 // The subset used by session tests. Edits are invisible until apply().
 public final class SharedPreferences {
+    public int scans, reads;
     private final Map<String, Object> data = new HashMap<>();
 
     public interface OnSharedPreferenceChangeListener {}
     public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener) {}
     public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener) {}
 
-    public Map<String, ?> getAll() { return new HashMap<>(data); }
+    public Map<String, ?> getAll() { scans++; return new HashMap<>(data); }
     public boolean contains(String key) { return data.containsKey(key); }
     public boolean getBoolean(String key, boolean fallback) { return (boolean) data.getOrDefault(key, fallback); }
     public String getString(String key, String fallback) { return (String) data.getOrDefault(key, fallback); }
-    public long getLong(String key, long fallback) { return (long) data.getOrDefault(key, fallback); }
+    public long getLong(String key, long fallback) { reads++; return (long) data.getOrDefault(key, fallback); }
     public int getInt(String key, int fallback) { return (int) data.getOrDefault(key, fallback); }
     @SuppressWarnings("unchecked")
     public Set<String> getStringSet(String key, Set<String> fallback) {

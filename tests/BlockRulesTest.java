@@ -26,6 +26,16 @@ public final class BlockRulesTest {
                 "Google can still be explicitly selected");
         check(BlockRules.appBlocked(BlockRules.GOOGLE, false, Set.of(BlockRules.GOOGLE), Set.of()),
                 "explicit Blocklist restrictions still apply");
+        var tools = new java.util.HashSet<String>();
+        String care = "com.samsung.android.lool";
+        String capture = "com.samsung.android.app.smartcapture";
+        String clipboard = "com.samsung.android.clipboarduiservice";
+        String browser = "com.sec.android.app.sbrowser";
+        SystemTools.addVerified(tools, Set.of(care, capture, clipboard, browser, BlockRules.GOOGLE)::contains);
+        check(tools.equals(Set.of(care, capture, clipboard)), "system installation alone does not allow an app");
+        for (String id : tools) check(!BlockRules.appBlocked(id, true, Set.of(), tools), "verified Galaxy tool");
+        check(BlockRules.appBlocked("com.samsung.android.sm", true, Set.of(), tools), "unverified tool");
+        check(BlockRules.appBlocked(browser, true, Set.of(), tools), "standalone browser");
         var gemini = new BlockRules.GeminiWindows();
         String main = "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity";
         String feature = "com.google.android.apps.search.assistant.surfaces.voice.robin.feature.FeatureActivity";
@@ -261,6 +271,21 @@ public final class BlockRulesTest {
         check(appReturn.remaining("google", 6, 3800, 1800) == 1800, "another window gets its own notice");
         appReturn.reset();
         check(appReturn.remaining("blocked.two", 6, 4000, 900) == 900, "reopening after dismissal starts a new notice");
+        gemini.clear();
+        for (int round = 0; round < 3; round++) {
+            long now = 30000 + round * 3000L;
+            gemini.recordActivity(51, main, false, now);
+            gemini.observeForeground(51, true, false);
+            gemini.clicked(51, now + 10);
+            check(gemini.recordMenu(52, profile, now + 30), "menu after toolbar click");
+            gemini.observeForeground(52, true, false);
+            gemini.forget(52, now + 100);
+            gemini.observeForeground(51, true, false);
+            gemini.leaveGemini();
+            gemini.recordActivity(52, search, true, now + 180);
+            check(!gemini.allows(52, 51), "separate Google cannot reuse a closed menu ID");
+            gemini.forget(52, now + 200);
+        }
         System.out.println("Domain, app, strict website, overlay release and home return assertions passed");
     }
 
