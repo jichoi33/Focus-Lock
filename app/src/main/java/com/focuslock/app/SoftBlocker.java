@@ -416,8 +416,8 @@ public final class SoftBlocker extends AccessibilityService {
                     if (BlockRules.blockUnreadableBrowser(id, session.blockUnverifiable)) {
                         long wait = navigation.unreadableDelay(id, windowId, now);
                         if (wait > 0 && !alreadyCovered) return Math.min(wait, IDLE_CHECK_MS);
-                        title = "Browser is blocked";
-                        reason = "Focus Lock cannot read this browser's address bar.";
+                        title = "Browser blocked";
+                        reason = "Address bar unavailable.";
                     } else {
                         navigation.reset();
                         if (alreadyCovered) return recheckUnknownCover(now);
@@ -425,7 +425,7 @@ public final class SoftBlocker extends AccessibilityService {
                 } else if (!address.domain.isEmpty() && BlockRules.matches(address.domain, session.sites)) {
                     long wait = navigation.blockedHostDelay(id, windowId, address.domain, now);
                     if (!alreadyCovered && wait > 0) return wait;
-                    title = address.domain + " is blocked";
+                    title = address.domain + " blocked";
                 } else {
                     navigation.reset();
                 }
@@ -786,9 +786,9 @@ public final class SoftBlocker extends AccessibilityService {
         try {
             PackageManager packages = getPackageManager();
             String label = packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0)).toString().trim();
-            title = label.isEmpty() ? "App is blocked" : label + " is blocked";
+            title = label.isEmpty() ? "App blocked" : label + " blocked";
         } catch (PackageManager.NameNotFoundException unavailable) {
-            title = "App is blocked";
+            title = "App blocked";
         }
         return title;
     }
@@ -798,7 +798,7 @@ public final class SoftBlocker extends AccessibilityService {
         boolean testing = session.test && session.active(now);
         long wallNow = System.currentTimeMillis();
         long remaining = Math.max(0, end - SystemClock.elapsedRealtime());
-        String until = site ? ClockLabels.deadline(wallNow + remaining, wallNow, ClockLabels.is24Hour(this), "Available") : "";
+        String until = site && testing ? ClockLabels.deadline(wallNow + remaining, wallNow, ClockLabels.is24Hour(this), "Available") : "";
         if (cover != null) {
             coveredWindowId = windowId;
             cover.updateMessage(title, reason, until, site, testing);
@@ -950,10 +950,10 @@ public final class SoftBlocker extends AccessibilityService {
         void updateAppearance(Configuration configuration) {
             boolean dark = (configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
-            setBackgroundColor(dark ? 0xff10151f : 0xfff7f9fd);
-            heading.setTextColor(dark ? 0xffecf2ff : 0xff142038);
+            setBackgroundColor(dark ? 0xff141518 : 0xfff4f6fa);
+            heading.setTextColor(dark ? 0xfff1f2f5 : 0xff142038);
             deadline.setTextColor(dark ? 0xffa9c7ff : 0xff173f87);
-            detail.setTextColor(dark ? 0xffbbc4d5 : 0xff555e70);
+            detail.setTextColor(dark ? 0xffc1c3cb : 0xff555e70);
             GradientDrawable shape = new GradientDrawable();
             shape.setColor(dark ? 0xffa9c7ff : 0xff1659cd);
             shape.setCornerRadius(dp(16));

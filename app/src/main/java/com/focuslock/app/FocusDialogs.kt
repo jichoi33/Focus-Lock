@@ -48,6 +48,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
@@ -69,7 +71,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
         "settings" -> SettingsDialog(activity, state, close)
         "live-diagnostics" -> {
             val session = remember { state.softSessionId }
-            val back = { activity.sheet = "settings" }
+            val back = { activity.sheet = activity.diagnosticsOrigin }
             FocusDialog("Live diagnostics", back, {
                 if (SoftBlocker.startLiveDiagnostics(session)) {
                     close()
@@ -89,7 +91,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             }
         }
         "test-report" -> {
-            val back = { activity.sheet = "settings" }
+            val back = { activity.sheet = activity.diagnosticsOrigin }
             val live = remember { SoftBlocker.liveReport() }
             val result by produceState(SoftBlocker.testReport() to SoftBlocker.liveSecondsLeft()) {
                 while (value.first != null) {
@@ -133,56 +135,63 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
                 }
             }
         }
-        "rules" -> FocusDialog(if (activity.pendingSoftTest) "1-minute test" else "Rules", activity::closeRules) {
-            Column(Modifier.heightIn(max = dialogBodyHeight()).verticalScroll(rememberScrollState()),
+        "rules" -> FocusDialog(if (activity.pendingSoftTest) "1-minute test" else "Rules",
+            activity::closeRules, activity::saveRules, if (activity.pendingSoftTest) "Continue" else "Save") {
+            Column(Modifier.weight(1f, fill = false).heightIn(max = dialogBodyHeight()).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoftPolicyCard(activity.allowlist, { activity.allowlist = it; activity.saveSoftDraft() })
+                SoftPolicyCard(activity.allowlist) { activity.allowlist = it }
                 GroupCard {
-                    ActionRow(if (activity.allowlist) "Allowed apps" else "Blocked apps") { activity.sheet = "apps" }
+                    ActionRow(if (activity.allowlist) "Allowed apps" else "Blocked apps",
+                        value = (if (activity.allowlist) activity.allowedApps else activity.blockedApps).size.toString()) {
+                        activity.sheet = "apps"
+                    }
                     if (!activity.allowlist) {
                         InsetDivider()
-                        ActionRow("Blocked websites") { activity.sheet = "sites" }
+                        ActionRow("Blocked websites", value = activity.blockedSites.size.toString()) { activity.sheet = "sites" }
                     }
                 }
                 if (activity.allowlist || activity.blockedSites.isNotEmpty()) {
-                    GroupCard { ActionRow("More options") { activity.sheet = "rule-options" } }
-                }
-                if (activity.pendingSoftTest && activity.allowlist) {
-                    PrimaryButton("Continue", activity::afterRuleSelection)
-                }
-            }
-        }
-        "rule-options" -> FocusDialog("More options", { activity.sheet = "rules" }) {
-            GroupCard {
-                if (activity.allowlist) {
-                    SwitchRow("Allow in-app browser tabs", activity.allowBrowserTabs, { activity.allowBrowserTabs = it; activity.saveSoftDraft() })
-                    Caption("Supported tabs can open without allowing the full browser.", Modifier.padding(16.dp))
-                } else {
-                    SwitchRow("Block unreadable browsers", activity.strictSites, { activity.strictSites = it; activity.saveSoftDraft() })
-                    val samsungInternet by produceState(false, activity) {
-                        value = withContext(Dispatchers.IO) {
-                            runCatching { activity.packageManager.getApplicationInfo(BlockRules.SAMSUNG_INTERNET, 0) }.isSuccess
+                    GroupCard {
+                        if (activity.allowlist) {
+                            SwitchRow("Allow in-app browser tabs", activity.allowBrowserTabs, { activity.allowBrowserTabs = it })
+                            Caption("Supported tabs can open without allowing the full browser.",
+                                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
+                        } else {
+                            SwitchRow("Block unreadable browsers", activity.strictSites, { activity.strictSites = it })
+                            val samsungInternet by produceState(false, activity) {
+                                value = withContext(Dispatchers.IO) {
+                                    runCatching { activity.packageManager.getApplicationInfo(BlockRules.SAMSUNG_INTERNET, 0) }.isSuccess
+                                }
+                            }
+                            if (activity.strictSites && samsungInternet) {
+                                Caption("Samsung Internet is checked only when its address is visible.",
+                                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
+                            }
                         }
-                    }
-                    if (activity.strictSites && samsungInternet) {
-                        Caption("Samsung Internet is checked only when its address is visible.", Modifier.padding(16.dp))
                     }
                 }
             }
         }
         "statistics" -> StatisticsDialog(activity, activity.mode, close)
-        "celebration" -> FocusDialog("Celebration on unlock", close) {
-            Caption("Show your result the first time you unlock after a Hard Lock.")
-            if (!activity.autoCelebration && !SessionCompletion.canOpenOnUnlock(activity)) {
-                Caption("Android requires display-over-other-apps permission.")
+        "celebration" -> FocusDialog("Celebration on unlock", { activity.sheet = "settings" }) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Caption("Show your result the first time you unlock after a Hard Lock.")
+                if (!activity.autoCelebration && !SessionCompletion.canOpenOnUnlock(activity)) {
+                    Caption("Android requires display-over-other-apps permission.")
+                }
+                PrimaryButton(if (activity.autoCelebration) "Turn off" else "Enable on unlock", {
+                    activity.setAutoCelebration(!activity.autoCelebration)
+                    activity.sheet = "settings"
+                })
             }
-            PrimaryButton(if (activity.autoCelebration) "Turn off" else "Enable on unlock", {
-                activity.setAutoCelebration(!activity.autoCelebration)
-            })
         }
-        "breaks" -> BreaksDialog(activity, state, close)
+        "breaks" -> BreaksDialog(activity, state) { activity.sheet = "settings" }
         "schedules" -> if (activity.schedule == null) ScheduleList(activity, state, close)
-        "extend" -> SoftExtensionDialog(activity, state, close)
+        "extend" -> SoftExtensionDialog(activity, state) {
+            activity.extensionSessionId = null
+            close()
+        }
         "apps" -> {
             val allow = activity.allowlist
             val title = if (allow) "Allowed apps" else "Blocked apps"
@@ -192,17 +201,15 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
                 val editable = remember(entries, selected) { selected.intersect(entries.mapTo(mutableSetOf()) { it.id }) }
                 AppPickerDialog(activity, title, entries, editable, allowBulkSelection = allow, close = back) {
                     if (allow) activity.allowedApps = it else activity.blockedApps = it
-                    activity.saveSoftDraft()
-                    activity.afterRuleSelection()
+                    back()
                 }
             }
         }
         "sites" -> SitesDialog("Blocked websites", activity.blockedSites, close = { activity.sheet = "rules" }) {
             activity.blockedSites = it
-            activity.saveSoftDraft()
-            activity.afterRuleSelection()
+            activity.sheet = "rules"
         }
-        "tighten", "tighten-apps", "tighten-sites" -> TightenRulesDialog(activity, state, close)
+        "tighten", "current-apps", "current-sites", "tighten-apps", "tighten-sites" -> TightenRulesDialog(activity, state, close)
     }
     activity.schedule?.takeUnless { state.soft.active(SystemClock.elapsedRealtime()) }?.let { rule ->
         key(rule.id) { ScheduleDialog(activity, rule) }
@@ -230,16 +237,22 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
     activity.prompt?.let { prompt ->
         val dismiss = { activity.prompt = null }
         val cancel = { dismiss(); prompt.cancel() }
-        if (prompt.duration != null || prompt.extension != null) {
+        val timing = prompt.timing
+        if (timing != null) {
             FocusDialog(prompt.title, cancel, { dismiss(); prompt.confirm() }, prompt.action, bottom = true) {
-                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    prompt.duration?.let { TimerValue(it, size = 36, centered = true) }
-                    prompt.extension?.let {
-                        Text("+${it.label}", Modifier.align(Alignment.CenterHorizontally),
-                            style = MaterialTheme.typography.headlineLarge)
+                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(timing.ends, style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading),
+                        color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                    if (prompt.text.isNotEmpty()) Caption(prompt.text)
+                    timing.hardWarning?.let { warning ->
+                        TimingNotice(timing.unlock ?: warning, if (timing.unlock == null) null else warning)
                     }
-                    Text(prompt.text, style = MaterialTheme.typography.titleMedium)
+                    timing.notices.forEach { note ->
+                        Text(note, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    }
                 }
             }
         } else AlertDialog(
@@ -258,7 +271,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             confirmButton = { TextButton(onClick = { dismiss(); prompt.confirm() }) { Text(prompt.action) } },
             dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } },
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(25.dp)
+            shape = RoundedCornerShape(26.dp)
         )
     }
 }
@@ -271,6 +284,7 @@ internal fun FocusDialog(
     confirmLabel: String = "Apply",
     bottom: Boolean = false,
     sidePadding: Dp = 20.dp,
+    confirmEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -283,20 +297,30 @@ internal fun FocusDialog(
             val gravity = if (dock) Gravity.BOTTOM else Gravity.CENTER
             if (window?.attributes?.gravity != gravity) window?.setGravity(gravity)
         }
-        Box(Modifier.fillMaxWidth().padding(horizontal = if (dock) 0.dp else 20.dp),
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (dock) 0.dp else 16.dp),
             contentAlignment = Alignment.Center) {
+            val compact = maxHeight < 260.dp * LocalDensity.current.fontScale
             val shape = if (dock) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                 else RoundedCornerShape(26.dp)
             Surface(Modifier.widthIn(max = if (dock) 600.dp else 480.dp).fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface, shape = shape) {
-                Column(Modifier.padding(horizontal = sidePadding, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                Column(Modifier.padding(horizontal = if (compact) 12.dp else sidePadding,
+                    vertical = if (compact) 4.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                        val typography = MaterialTheme.typography
+                        Text(title, Modifier.weight(1f), style = when {
+                            compact -> typography.titleMedium
+                            LocalDensity.current.fontScale > 1.3f -> typography.titleLarge
+                            else -> typography.headlineSmall
+                        })
+                        if (compact && onConfirm != null) {
+                            TextButton(onClick = onConfirm, enabled = confirmEnabled) { Text(confirmLabel) }
+                        }
                         IconButton(onClick = onDismiss) { Symbol("Close", "Close") }
                     }
                     content()
-                    if (onConfirm != null) PrimaryButton(confirmLabel, onConfirm)
+                    if (!compact && onConfirm != null) PrimaryButton(confirmLabel, onConfirm, enabled = confirmEnabled)
                 }
             }
         }
@@ -305,13 +329,13 @@ internal fun FocusDialog(
 
 @Composable
 private fun SoftExtensionDialog(activity: MainActivity, state: FocusSnapshot, close: () -> Unit) {
-    val sessionId = remember { state.softSessionId }
-    if (sessionId != state.softSessionId || state.soft.test || !state.soft.active(SystemClock.elapsedRealtime())) {
+    val sessionId = activity.extensionSessionId
+    if (sessionId == null || sessionId != state.softSessionId || state.soft.test || !state.soft.active(SystemClock.elapsedRealtime())) {
         LaunchedEffect(Unit) { close() }
         return
     }
     val choices = remember { SoftExtension.values() }
-    var selected by remember { mutableStateOf(SoftExtension.DEFAULT) }
+    var selected by remember(sessionId) { mutableStateOf(activity.extensionChoice) }
     val end = selected.newEnd(state.soft.timer.elapsedEnd)
     val clock by produceState(SessionClock(activity)) {
         while (true) {
@@ -320,13 +344,16 @@ private fun SoftExtensionDialog(activity: MainActivity, state: FocusSnapshot, cl
         }
     }
     FocusDialog("Add time", close, onConfirm = { activity.reviewSoftExtension(selected, sessionId) },
-        confirmLabel = "Add ${selected.label}", bottom = true) {
+        confirmLabel = "Next", bottom = true) {
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             WheelRow(Modifier.widthIn(max = 320.dp)) { rowHeight ->
                 NumberWheel("Time to add", selected.ordinal, choices.indices, rowHeight, Modifier.fillMaxWidth(),
-                    format = { choices[it].label }) { selected = choices[it] }
+                    format = { choices[it].label }) {
+                    selected = choices[it]
+                    activity.extensionChoice = selected
+                }
             }
             Text(ClockLabels.deadline(clock.wall + (end - clock.elapsed), clock.wall, activity.use24Hour, "Ends"),
                 style = MaterialTheme.typography.titleMedium.copy(lineBreak = LineBreak.Heading),
@@ -339,25 +366,32 @@ private fun SoftExtensionDialog(activity: MainActivity, state: FocusSnapshot, cl
 private fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close: () -> Unit) {
     val height = dialogBodyHeight()
     FocusDialog("Settings", close) {
-        Column(Modifier.fillMaxWidth().heightIn(max = height).verticalScroll(rememberScrollState()),
+        Column(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = height).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val b = state.breaks
+            Caption("Lock settings")
             GroupCard {
                 ActionRow("Emergency breaks", icon = "Clock", value = if (b.enabled) "${b.limit} per day" else "Off") {
                     activity.sheet = "breaks"
                 }
                 InsetDivider()
+                ActionRow("Schedule reminders", icon = "Calendar", onClick = activity::openScheduleReminderSettings)
+                state.notificationSetup?.let { missing ->
+                    InsetDivider()
+                    ActionRow(missing.label, icon = "Lock") { activity.openNotificationSetup(missing) }
+                }
+            }
+            Caption("Celebrations")
+            GroupCard {
                 ActionRow("Celebration on unlock", icon = "Check", value = if (activity.autoCelebration) "On" else "Off") {
                     activity.sheet = "celebration"
                 }
                 InsetDivider()
-                ActionRow("Schedule reminders", icon = "Calendar", onClick = activity::openScheduleReminderSettings)
+                ActionRow("Preview celebration", icon = "Play") { activity.sheet = CELEBRATION_PREVIEW }
             }
-            LockNotificationSetup(activity, state)
+            Caption("Support")
             GroupCard {
-                ActionRow("Check for updates") { activity.sheet = "updates" }
-                InsetDivider()
-                ActionRow("Preview celebration") { activity.sheet = CELEBRATION_PREVIEW }
+                ActionRow("Check for updates", icon = "Download") { activity.sheet = "updates" }
                 val soft = activity.mode == FocusMode.Soft
                 val active = if (soft) state.soft.active(SystemClock.elapsedRealtime()) else state.hard.active.isNotEmpty()
                 if (!active) {
@@ -367,22 +401,33 @@ private fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close: 
                         if (soft) activity.startSoft(test = true) else activity.startHard(test = true)
                     }
                 }
-                val hasReport = SoftBlocker.testReport() != null
-                val live = hasReport && SoftBlocker.liveReport()
-                if (soft && active && !state.soft.test && state.blockingConnected && !live &&
-                    state.breaks.until <= SystemClock.elapsedRealtime()) {
-                    InsetDivider()
-                    ActionRow("Live diagnostics") { activity.sheet = "live-diagnostics" }
-                }
-                if (hasReport) {
-                    InsetDivider()
-                    ActionRow(if (live) "Live report" else "Test report") { activity.sheet = "test-report" }
-                }
+                DiagnosticsRows(activity, state, "settings")
                 if (!state.accessibility && Build.VERSION.SDK_INT >= 33 && soft) {
                     InsetDivider()
                     ActionRow("Accessibility setup help") { activity.sheet = "accessibility-help" }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticsRows(activity: MainActivity, state: FocusSnapshot, origin: String) {
+    val hasReport = SoftBlocker.testReport() != null
+    val live = hasReport && SoftBlocker.liveReport()
+    val now = SystemClock.elapsedRealtime()
+    if (state.soft.active(now) && !state.soft.test && state.blockingConnected && !live && state.breaks.until <= now) {
+        InsetDivider()
+        ActionRow("Live diagnostics") {
+            activity.diagnosticsOrigin = origin
+            activity.sheet = "live-diagnostics"
+        }
+    }
+    if (hasReport) {
+        InsetDivider()
+        ActionRow(if (live) "Live report" else "Test report") {
+            activity.diagnosticsOrigin = origin
+            activity.sheet = "test-report"
         }
     }
 }
@@ -395,7 +440,7 @@ private fun BreaksDialog(activity: MainActivity, state: FocusSnapshot, close: ()
     var minutes by remember { mutableStateOf(b.minutes.toString()) }
     var uses by remember { mutableStateOf(b.limit.toString()) }
     FocusDialog("Emergency breaks", close) {
-        Column(Modifier.fillMaxWidth().heightIn(max = dialogBodyHeight()).verticalScroll(rememberScrollState()),
+        Column(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = dialogBodyHeight()).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SwitchRow("Allow breaks", enabled, { enabled = it }, !locked)
             if (enabled) {
@@ -424,19 +469,52 @@ private fun TightenRulesDialog(activity: MainActivity, state: FocusSnapshot, clo
     }
     val back = { activity.sheet = "tighten" }
     when (activity.sheet) {
-        "tighten" -> FocusDialog("Tighten rules", close) {
-            Caption("Applies now and to future sessions.")
-            GroupCard {
-                ActionRow(if (session.allowlist) "Remove allowed apps" else "Add blocked apps") {
-                    activity.sheet = "tighten-apps"
+        "tighten" -> FocusDialog("Rules", close) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Caption(if (session.allowlist) "Allowlist" else "Blocklist")
+                GroupCard {
+                    ActionRow(if (session.allowlist) "Allowed apps" else "Blocked apps", icon = "List",
+                        value = session.apps.size.toString()) { activity.sheet = "current-apps" }
+                    if (!session.allowlist) {
+                        InsetDivider()
+                        ActionRow("Blocked websites", value = session.sites.size.toString()) {
+                            activity.sheet = "current-sites"
+                        }
+                    }
+                    if (session.allowlist || session.sites.isNotEmpty()) {
+                        InsetDivider()
+                        val flag = if (session.allowlist) session.allowBrowserTabs else session.blockUnverifiable
+                        val label = if (session.allowlist) "Allow in-app browser tabs" else "Block unreadable browsers"
+                        Text("$label  ${if (flag) "On" else "Off"}", Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
-                if (!session.allowlist) {
-                    InsetDivider()
-                    ActionRow("Add blocked websites") { activity.sheet = "tighten-sites" }
+                Caption("Tighten rules")
+                GroupCard {
+                    ActionRow(if (session.allowlist) "Remove allowed apps" else "Add blocked apps") {
+                        activity.sheet = "tighten-apps"
+                    }
+                    if (!session.allowlist) {
+                        InsetDivider()
+                        ActionRow("Add blocked websites") { activity.sheet = "tighten-sites" }
+                    }
                 }
+                DiagnosticsRows(activity, state, "tighten")
             }
-            PrimaryButton("Done", close)
         }
+        "current-apps" -> {
+            val title = if (session.allowlist) "Allowed apps" else "Blocked apps"
+            LoadApps(activity, title, back, session.apps, session.allowlist) { choices ->
+                val labels = remember(choices, session.apps) {
+                    choices.filter { it.id in session.apps }.map {
+                        if (it.available) it.label else "${it.label} (unavailable)"
+                    }
+                }
+                CurrentRulesList(title, labels, back, if (session.allowlist) "Essential apps only." else "No blocked apps.")
+            }
+        }
+        "current-sites" -> CurrentRulesList("Blocked websites", session.sites.sorted(), back, "No blocked websites.")
         "tighten-apps" -> {
             val title = if (session.allowlist) "Remove allowed apps" else "Add blocked apps"
             LoadApps(activity, title, back, session.apps, session.allowlist) { choices ->
@@ -453,6 +531,19 @@ private fun TightenRulesDialog(activity: MainActivity, state: FocusSnapshot, clo
         "tighten-sites" -> if (!session.allowlist) {
             SitesDialog("Add blocked websites", emptySet(), close = back, action = "Add websites") {
                 activity.reviewTightening(sessionId, allowlist = false, sites = it)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CurrentRulesList(title: String, rows: List<String>, back: () -> Unit, empty: String) {
+    FocusDialog(title, back) {
+        if (rows.isEmpty()) Caption(empty)
+        else LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = dialogBodyHeight())) {
+            items(rows) { label ->
+                Text(label, Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
@@ -513,7 +604,7 @@ private fun AppPickerDialog(
     applications: List<AppCatalog.Entry>,
     initialSelection: Set<String>,
     close: () -> Unit,
-    action: String = "Apply",
+    action: String = "Done",
     allowBulkSelection: Boolean = false,
     applySelection: (Set<String>) -> Unit
 ) {
@@ -538,6 +629,15 @@ private fun AppPickerDialog(
                     entry.id.contains(query, ignoreCase = true))
         }
     }
+    val changeQuery: (String) -> Unit = {
+        if (selectedOnly) {
+            selectedQuery = it
+            selectedListState.requestScrollToItem(0)
+        } else {
+            allQuery = it
+            allListState.requestScrollToItem(0)
+        }
+    }
     val filters: @Composable () -> Unit = {
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !selectedOnly, onClick = { selectedOnly = false },
@@ -549,8 +649,13 @@ private fun AppPickerDialog(
     AppPickerFrame(title, action, requestClose, { applySelection(selection) }, filters, search = {
         OutlinedTextField(
             if (selectedOnly) selectedQuery else allQuery,
-            { if (selectedOnly) selectedQuery = it else allQuery = it },
+            changeQuery,
             label = { Text(if (selectedOnly) "Search selected" else "Search apps") },
+            trailingIcon = if ((if (selectedOnly) selectedQuery else allQuery).isEmpty()) null else ({
+                IconButton(onClick = { changeQuery("") }) {
+                    Symbol("Close", "Clear search")
+                }
+            }),
             singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)
         )
     }) { compact ->
@@ -605,12 +710,15 @@ private fun AppPickerDialog(
             }
         }
     }
-    if (confirmDiscard) AlertDialog(
-        onDismissRequest = { confirmDiscard = false },
-        title = { Text("Discard app selection changes?") },
-        confirmButton = { TextButton(onClick = close) { Text("Discard changes") } },
-        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } }
-    )
+    if (confirmDiscard) DiscardSelection(close) { confirmDiscard = false }
+}
+
+@Composable
+private fun DiscardSelection(discard: () -> Unit, keep: () -> Unit) {
+    AlertDialog(onDismissRequest = keep,
+        title = { Text("Discard changes?") },
+        confirmButton = { TextButton(onClick = discard) { Text("Discard") } },
+        dismissButton = { TextButton(onClick = keep) { Text("Keep editing") } })
 }
 
 @Composable
@@ -618,7 +726,7 @@ private fun SitesDialog(
     title: String,
     initialSites: Set<String>,
     close: () -> Unit,
-    action: String = "Apply",
+    action: String = "Done",
     applySites: (Set<String>) -> Unit
 ) {
     var input by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -626,7 +734,11 @@ private fun SitesDialog(
     }
     var errorLine by rememberSaveable { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
-    FocusDialog(title, close, {
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    val requestClose = {
+        if (input.text == initialSites.joinToString("\n")) close() else confirmDiscard = true
+    }
+    FocusDialog(title, requestClose, {
         val hosts = mutableSetOf<String>()
         var offset = 0
         errorLine = 0
@@ -648,23 +760,42 @@ private fun SitesDialog(
         }
         if (errorLine == 0) applySites(hosts)
     }, action) {
-        val pages = remember(input.text) {
-            input.text.lineSequence().map { RuleSelection.pageDomain(it) }.filter { it.isNotEmpty() }.distinct().toList()
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val pages = remember(input.text) {
+                input.text.lineSequence().map { RuleSelection.pageDomain(it) }.filter { it.isNotEmpty() }.distinct().toList()
+            }
+            when (pages.size) {
+                0 -> Caption("One domain per line. Includes subdomains.")
+                1 -> Text("Blocks all of ${pages.first()} and its subdomains.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                else -> Text("These links block all ${pages.size} domains and their subdomains.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            OutlinedTextField(input, {
+                if (it.text != input.text) errorLine = 0
+                input = it
+            }, placeholder = { Text("youtube.com\nreddit.com") }, minLines = 3, maxLines = 6,
+                isError = errorLine != 0,
+                supportingText = if (errorLine != 0) ({ Text("Check the address on line $errorLine.") }) else null,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus), shape = RoundedCornerShape(14.dp))
         }
-        when (pages.size) {
-            0 -> Caption("One domain per line. Includes subdomains.")
-            1 -> Text("Blocks all of ${pages.first()} and its subdomains.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-            else -> Text("These links block all ${pages.size} domains and their subdomains.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+    }
+    if (confirmDiscard) DiscardSelection(close) { confirmDiscard = false }
+}
+
+@Composable
+private fun TimingNotice(title: String, detail: String?) {
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val ink = androidx.compose.ui.graphics.Color(if (dark) 0xffffda9b else 0xff744008)
+    val fill = androidx.compose.ui.graphics.Color(if (dark) 0xff443221 else 0xfffff2d9)
+    Row(Modifier.fillMaxWidth().background(fill, RoundedCornerShape(16.dp)).padding(14.dp)
+        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Symbol("Alert", "Warning", tint = ink)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = ink)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = ink)
         }
-        OutlinedTextField(input, {
-            if (it.text != input.text) errorLine = 0
-            input = it
-        }, placeholder = { Text("youtube.com\nreddit.com") }, minLines = 3, maxLines = 6,
-            isError = errorLine != 0,
-            supportingText = if (errorLine != 0) ({ Text("Check the address on line $errorLine.") }) else null,
-            modifier = Modifier.fillMaxWidth().focusRequester(focus), shape = RoundedCornerShape(14.dp))
     }
 }
 
@@ -698,21 +829,46 @@ private fun ScheduleDialog(activity: MainActivity, rule: Rule) {
             "Discard changes", confirm = activity::dismissSchedule)
         else activity.dismissSchedule()
     }
+    val saved = activity.snapshot?.rules.orEmpty()
+    val draft = remember(rule, days, startMinute, endMinute) {
+        rule.withRepeatTimes(days, startMinute, endMinute).also {
+            if (!rule.sameScheduleWindow(it)) it.skippedThrough = 0
+        }
+    }
+    val conflicts = remember(saved, draft) {
+        if (repeating && days != 0) Rule.continuousSchedule(saved, draft) else emptyList()
+    }
     FocusDialog(if (repeating) "Repeating lock" else "One-time lock", close, {
         if (repeating) activity.saveRepeatingSchedule(rule, days, startMinute, endMinute)
         else activity.saveOneTimeSchedule(rule, firstAt, duration)
-    }, "Save", bottom = true, sidePadding = 12.dp) {
+    }, "Save", bottom = true, sidePadding = 16.dp,
+        confirmEnabled = if (repeating) days != 0 && conflicts.isEmpty() else duration.total != null) {
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = dialogBodyHeight())
             .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (repeating) {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val overnight = endMinute <= startMinute
-                    ScheduleTimeField("Starts at", activity.timeLabel(startMinute), Modifier.weight(1f).fillMaxHeight()) {
+                val startField: @Composable (Modifier) -> Unit = { modifier ->
+                    ScheduleTimeField("Starts at", activity.timeLabel(startMinute), modifier) {
                         timeField = "Start time"
                     }
-                    ScheduleTimeField("Ends at", activity.timeLabel(endMinute), Modifier.weight(1f).fillMaxHeight(),
-                        nextDay = overnight) { timeField = "End time" }
+                }
+                val endField: @Composable (Modifier) -> Unit = { modifier ->
+                    ScheduleTimeField("Ends at", activity.timeLabel(endMinute), modifier,
+                        nextDay = endMinute <= startMinute) { timeField = "End time" }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val threshold = if (activity.use24Hour) 224.dp else 276.dp
+                    if (maxWidth < threshold * LocalDensity.current.fontScale) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            startField(Modifier.fillMaxWidth())
+                            endField(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            startField(Modifier.weight(1f).fillMaxHeight())
+                            endField(Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
                 }
                 ScheduleDayPresets(preset) { selection ->
                     if (selection == null && customDays == null) customDays = days
@@ -721,10 +877,14 @@ private fun ScheduleDialog(activity: MainActivity, rule: Rule) {
                 if (preset == null) {
                     ScheduleDayPicker(days) { customDays = it }
                 }
-                if (days == 0) Caption("Choose at least one start day.")
-                if (days == 127 && startMinute == endMinute) {
-                    Text("Runs every day without a planned gap.", color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium)
+                when {
+                    days == 0 -> Caption("Choose at least one start day.")
+                    conflicts.isNotEmpty() -> {
+                        Text("No unlock time. Leave a gap in your weekly schedules.",
+                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        conflicts.drop(1).forEach { Caption(activity.scheduleDescription(it)) }
+                    }
+                    draft.enabled -> ScheduleNotice(activity, saved, draft)
                 }
             } else {
                 GroupCard {
@@ -762,6 +922,30 @@ private fun ScheduleDialog(activity: MainActivity, rule: Rule) {
             }
             timeField = null
         }
+    }
+}
+
+@Composable
+private fun ScheduleNotice(activity: MainActivity, saved: List<Rule>, draft: Rule) {
+    val clock by produceState(SessionClock(activity), saved, draft) {
+        while (true) {
+            value = SessionClock(activity)
+            delay(Rule.MINUTE - value.wall % Rule.MINUTE)
+        }
+    }
+    val run = remember(saved, draft, clock) {
+        LockPreview.schedule(saved, draft, clock.wall, clock.elapsed, clock.boot, ZoneId.systemDefault())
+    } ?: return
+    val start = if (run.start() == clock.wall) "Now" else activity.dateLabel(run.start())
+    if (run.end() == 0L) {
+        TimingNotice("No upcoming unlock found", "Check overlapping schedules.")
+    } else {
+        val duration = run.end() - run.start()
+        val hours = duration / (60 * Rule.MINUTE)
+        val label = if (duration % (60 * Rule.MINUTE) == 0L) {
+            if (hours == 1L) "1 hour" else "$hours hours"
+        } else DurationLabels.remaining(duration)
+        TimingNotice("$label straight", "$start → ${activity.dateLabel(run.end())}")
     }
 }
 
@@ -868,18 +1052,21 @@ private fun ScheduleTimeDialog(title: String, initial: Int, use24Hour: Boolean, 
         val hourOfDay = if (use24Hour) hour else hour % 12 + period * 12
         onTime(hourOfDay * 60 + minute)
     }, bottom = true) {
-        Row(Modifier.fillMaxWidth()) {
-            for (label in if (use24Hour) listOf("Hours", "Minutes") else listOf("Hours", "Minutes", "AM/PM")) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Caption(label) }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                for (label in if (use24Hour) listOf("Hours", "Minutes") else listOf("Hours", "Minutes", "AM/PM")) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Caption(label) }
+                }
             }
-        }
-        WheelRow { rowHeight ->
-            NumberWheel("Hours", hour, if (use24Hour) 0..23 else 1..12, rowHeight, Modifier.weight(1f),
-                format = { if (use24Hour) it.toString().padStart(2, '0') else it.toString() }) { hour = it }
-            NumberWheel("Minutes", minute, 0..59, rowHeight, Modifier.weight(1f),
-                format = { it.toString().padStart(2, '0') }) { minute = it }
-            if (!use24Hour) NumberWheel("AM/PM", period, 0..1, rowHeight, Modifier.weight(1f),
-                format = { if (it == 0) "AM" else "PM" }) { period = it }
+            WheelRow { rowHeight ->
+                NumberWheel("Hours", hour, if (use24Hour) 0..23 else 1..12, rowHeight, Modifier.weight(1f),
+                    format = { if (use24Hour) it.toString().padStart(2, '0') else it.toString() }) { hour = it }
+                NumberWheel("Minutes", minute, 0..59, rowHeight, Modifier.weight(1f),
+                    format = { it.toString().padStart(2, '0') }) { minute = it }
+                if (!use24Hour) NumberWheel("AM/PM", period, 0..1, rowHeight, Modifier.weight(1f),
+                    format = { if (it == 0) "AM" else "PM" }) { period = it }
+            }
         }
     }
 }

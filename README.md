@@ -31,6 +31,8 @@
 
 Tap the timer or **Edit time** to scroll **Hours** and **Minutes**. Hard Lock defaults to **01:00:00** and Soft Lock to **24:00:00**. At **24:00:00**, minutes stay at **00** and the hours wheel advances in 24-hour steps up to **168:00:00**. Durations use hours, minutes and seconds throughout the app. For example, 31 hours and 5 minutes appear as **31:05:00**.
 
+A small lock on a tab means that mode is running. An amber pause icon marks a Soft Lock break. A warning icon means enforcement needs attention.
+
 For Hard Lock, tap **Start** to check the unlock time. If another schedule extends the lock, the confirmation shows the final unlock time. Tap **Lock now** to begin.
 
 To update without opening a browser, choose **Settings → Check for updates**, then **Download** and **Install**. If Android requires permission, choose **Allow installation**, grant it, then return and tap **Install**. Focus Lock rechecks the downloaded file after a screen rotation or permission change. You can also open the latest signed APK over your existing release. Android uses the app ID and signing certificate to decide whether it can install the update in place. Enable lock screen notifications if you want to see the Hard Lock countdown.
@@ -49,13 +51,13 @@ Open **Hard Lock → Schedules** and choose **One-time lock** or **Repeating loc
 2. Set the start and end times. Times follow your device’s 12-hour or 24-hour setting.
 3. Tap **Save**. If the schedule locks your phone immediately, confirm with **Lock now** or select **Cancel** to keep editing.
 
-**Overnight example.** A Monday–Friday schedule from **22:00 to 07:00** includes Friday night through Saturday morning. Matching start and end times create a full-day window. Overlapping or back-to-back locks continue until the first gap. The completion screen counts that protected time once, including any overlap. Focus Lock checks the full week when you save or enable a repeating schedule. If the combined schedules leave no unlock time, it lists the conflicting times so you can adjust them.
+**Overnight example.** A Monday–Friday schedule from **22:00 to 07:00** includes Friday night through Saturday morning. Matching start and end times create a full-day window. Overlapping or back-to-back locks continue until the first gap. For full-day or connected windows, the editor highlights the longest run it finds among starts over the coming week. For example, **Weekdays** from **09:00 to 09:00** can run from Monday morning through Saturday morning without a break. The completion screen counts that protected time once, including any overlap. Focus Lock checks the full week when you save or enable a repeating schedule. If the combined schedules leave no unlock time, it lists the conflicting times so you can adjust them.
 
 ## During a session
 
 ### Scheduled locks
 
-Soft Lock makes Hard Lock schedules read-only, including during emergency breaks. The start prompt shows the first upcoming Hard Lock during the session. If adding time would overlap another Hard Lock, its start time appears before you confirm.
+Soft Lock makes Hard Lock schedules read-only, including during emergency breaks. Before you start or extend Soft Lock, check its end time and any upcoming Hard Lock. If a Hard Lock will still be in effect when Soft Lock ends, **Phone unlocks** shows the later release, including any back-to-back schedules.
 
 Tap an inactive schedule to edit it, or use its switch to turn it on or off. If a lock is due but not running, open **Schedules** to restore the required access. The five-minute reminder shows the final unlock time for consecutive schedules. Android power-saving settings can delay it.
 
@@ -75,14 +77,15 @@ Tap **Allowlist** or **Blocklist** above **Start** to edit the rules. If the blo
 
 Soft Lock automatically allows essential system functions, including recognized system Settings search and suggestion providers in Allowlist mode. Allowlist also recognizes dedicated system handlers for connectivity, accessibility, sound, display, security and keyboard settings, preinstalled Samsung Device Care (including RAM Plus), Samsung Capture, clipboard and biometric system tools, and dedicated Android sharing, ringtone, file, folder and photo pickers. Apps opened from these tools follow the normal app rules. Selecting Gemini in Allowlist allows its recognized Google-hosted screens, in-app menus, and supported screens opened from within Gemini. Opening the Google app separately follows the Google app rule.
 
-- **Apply** saves app and website selections immediately, even before you start a session. Pasting a page link previews the affected domain. A rule for `youtube.com/shorts` covers all of `youtube.com` and its subdomains in supported browsers.
-- During a session, **Tighten rules** lists the new restrictions for confirmation. Tap **Add time** to extend Soft Lock. Scroll the wheel to choose 1, 2, 3, 6, 8 or 12 hours, or 1, 2, 3, 4, 5 or 7 days. The default is **1 day** (24 hours). The new end time appears below the wheel. Tap the button for your selection, then confirm with **Add**. The timer keeps showing total hours, minutes and seconds. For example, adding 1 day with 07:00:00 left gives 31:00:00.
+- Choose **Done** after editing apps or websites, then **Save** in **Rules** to apply the lists, mode and browser options together. Closing an editor with unsaved changes asks for confirmation. Pasting a page link previews the affected domain. A rule for `youtube.com/shorts` covers all of `youtube.com` and its subdomains in supported browsers.
+- During a session, open **Rules** to view the current app and website lists. **Tighten rules** lets you remove allowed apps or add blocked apps and websites. Confirmed restrictions apply to the current and future sessions.
+- Tap **Add time** to extend Soft Lock. Scroll the wheel to choose 1, 2, 3, 6, 8 or 12 hours, or 1, 2, 3, 4, 5 or 7 days. The default is **1 day** (24 hours). The new end time appears below the wheel. Tap **Next**, check the deadline and confirm with the labeled button, such as **Add 1 day**. Back returns to the wheel with your selection intact. The timer keeps showing total hours, minutes and seconds. For example, adding 1 day with 07:00:00 left gives 31:00:00.
 - Soft Lock returns to Home after blocking an app or website in a regular session. It retries once if the same blocked window stays in front.
 - If the accessibility service disconnects, the app shows **Blocking paused** and tries to notify you to reconnect. The countdown continues. Emergency breaks are unavailable while disconnected.
 
 ### Check an unexpected block
 
-- **During Soft Lock**, open **Settings → Live diagnostics → Start recording**. Reproduce the issue within 60 seconds and open **Settings → Live report**. The report distinguishes a pending decision from a request to return Home. Blocking stays on and no break is used.
+- **During Soft Lock**, open **Rules → Live diagnostics → Start recording**. You can also reach diagnostics from **Settings**. Reproduce the issue within 60 seconds and open **Settings → Live report**. The report distinguishes a pending decision from a request to return Home. Blocking stays on and no break is used.
 - **Before a session**, choose **Soft Lock → Settings → 1-minute test**, enable **Test diagnostics**, then reproduce the issue. Choose **End test** or let the minute finish. Open **Settings → Test report** to see the decisions.
 
 ### Completion and statistics
@@ -93,7 +96,7 @@ Open **Settings → Preview celebration** to see the current mode with a sample 
 
 For Hard Lock, enable **Settings → Celebration on unlock** to see the result when you unlock within 12 hours of the session ending. On Android 10 and later, allow Focus Lock to display over other apps when prompted. If Android prevents the automatic launch, the notification and app still offer the celebration.
 
-In **Statistics**, choose **Last 7 days** to see the date range or **All time** for lifetime totals. Both periods show daily protected time, sessions started and average protected time per calendar day. Tap a bar in **Last 7 days** to see the date, protected time and number of sessions started that day. Tap it again to hide the details.
+In **Statistics**, switch between **Soft Lock** and **Hard Lock** while keeping the same period. The home tab stays unchanged. Choose **Last 7 days** to see the date range or **All time** for lifetime totals. Both periods show daily protected time, sessions started and average protected time per calendar day. Today is underlined. Tap a bar in **Last 7 days** to see the date, protected time and number of sessions started that day. Tap it again to hide the details.
 
 Statistics exclude one-minute tests and emergency breaks. If the phone sleeps through the end of a break, counting resumes from its scheduled end as long as the service stays connected.
 
@@ -102,7 +105,7 @@ Statistics exclude one-minute tests and emergency breaks. If the phone sleeps th
 
 Hard Lock reapplies the system lock screen during calls. Android handles incoming and emergency calls on that screen. Android Settings is available whenever the device is unlocked.
 
-Soft Lock reads the visible address bar in supported browsers to apply website rules. Strict mode can cover a browser if its address stays unreadable. Samsung Internet is an exception. Focus Lock checks its websites only when the address is visible and does not block it just because the address bar is hidden. Web views embedded in an allowed app follow that app’s rule. To open links in supported browser-provided tabs, turn on **Allowlist → More options → Allow in-app browser tabs** before starting. This is off by default. Opening the full browser still requires adding it to the allowlist.
+Soft Lock reads the visible address bar in supported browsers to apply website rules. Strict mode can cover a browser if its address stays unreadable. Samsung Internet is an exception. Focus Lock checks its websites only when the address is visible and does not block it just because the address bar is hidden. Web views embedded in an allowed app follow that app’s rule. To open links in supported browser-provided tabs, turn on **Allowlist → Allow in-app browser tabs** and tap **Save** before starting. This is off by default. Opening the full browser still requires adding it to the allowlist.
 
 If Android stops a scheduled Hard Lock from starting in the background, tap the failure notification to activate it while the scheduled window is open. The app attempts to resume active locks after reboot. Force-stopping the app, revoking permissions, changing the device clock, or manufacturer background restrictions can affect enforcement.
 

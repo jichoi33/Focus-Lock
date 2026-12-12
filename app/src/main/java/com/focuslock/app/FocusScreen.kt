@@ -6,6 +6,14 @@ import android.os.SystemClock
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -31,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
@@ -65,9 +75,14 @@ internal fun FocusWorkspace(activity: MainActivity) {
                 onStatistics = { activity.sheet = "statistics" },
                 onSettings = { activity.sheet = "settings" }
             )
-            ModeControl(activity.mode, { activity.mode = it }, Modifier.padding(horizontal = 22.dp))
+            ModeControl(activity.mode, { activity.mode = it }, Modifier.padding(horizontal = 22.dp), state)
             key(activity.mode) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                val entry = remember { Animatable(0f) }
+                LaunchedEffect(entry) { entry.animateTo(1f, tween(175)) }
+                Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
+                    alpha = 0.75f + 0.25f * entry.value
+                    translationY = 6.dp.toPx() * (1f - entry.value)
+                }) {
                     if (activity.mode == FocusMode.Hard) HardWorkspace(activity, state)
                     else SoftWorkspace(activity, state)
                 }
@@ -109,27 +124,49 @@ private fun WorkspaceHeader(modifier: Modifier = Modifier, onStatistics: () -> U
 }
 
 @Composable
-private fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifier: Modifier = Modifier) {
+internal fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifier: Modifier = Modifier,
+                         state: FocusSnapshot? = null) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        modifier.fillMaxWidth().background(colors.surfaceContainerHighest, RoundedCornerShape(15.dp))
-            .padding(4.dp).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        FocusMode.entries.forEach { item ->
-            val selected = mode == item
-            val fill by animateColorAsState(if (selected) colors.surface else colors.surfaceContainerHighest,
-                label = "selected mode")
-            Surface(Modifier.weight(1f), color = fill, shape = RoundedCornerShape(12.dp),
-                shadowElevation = if (selected) 1.dp else 0.dp) {
-                Box(
-                    Modifier.selectable(selected = selected, role = Role.Tab, onClick = { onChange(item) })
-                        .heightIn(min = 44.dp).padding(vertical = 7.dp, horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(item.label, style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) colors.primary else colors.onSurfaceVariant,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+    val now = SystemClock.elapsedRealtime()
+    BoxWithConstraints(modifier.fillMaxWidth().background(colors.surfaceContainerHighest, RoundedCornerShape(16.dp))
+        .padding(4.dp)) {
+        val width = (maxWidth - 4.dp) / 2
+        val offset by animateDpAsState(if (mode == FocusMode.Hard) 0.dp else width + 4.dp,
+            animationSpec = tween(210), label = "mode position")
+        Box(Modifier.matchParentSize()) {
+            Surface(Modifier.offset { IntOffset(offset.roundToPx(), 0) }.width(width).fillMaxHeight(), color = colors.surface,
+                shape = RoundedCornerShape(12.dp), shadowElevation = 1.dp) {}
+        }
+        Row(Modifier.fillMaxWidth().selectableGroup().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FocusMode.entries.forEach { item ->
+                val selected = mode == item
+                val hard = item == FocusMode.Hard
+                val active = state != null && if (hard) state.hardEndElapsed > now else state.soft.active(now)
+                val warning = active && if (hard) !state.hardEnforced else !state.blockingConnected
+                val paused = active && !hard && !warning && !state.soft.test && state.breaks.until > now
+                val status = when {
+                    warning -> "Needs attention"
+                    paused -> "On a break"
+                    active -> "Running"
+                    else -> null
+                }
+                val ink by animateColorAsState(when {
+                    warning -> colors.error
+                    paused -> breakColor()
+                    selected -> colors.primary
+                    else -> colors.onSurfaceVariant
+                }, tween(175), label = "mode label")
+                Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp))
+                    .selectable(selected, role = Role.Tab, onClick = { onChange(item) })
+                    .semantics { if (status != null) stateDescription = status }
+                    .heightIn(min = 48.dp).padding(vertical = 7.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+                    if (active) Symbol(if (warning) "Alert" else if (paused) "Pause" else "Lock",
+                        modifier = Modifier.size(16.dp), tint = ink)
+                    Text(item.label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+                        color = ink, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                 }
             }
         }
@@ -159,7 +196,8 @@ private fun HardWorkspace(activity: MainActivity, state: FocusSnapshot) {
             else state.hardEndElapsed + (release.end - state.hard.activeEnd())
         val unlock = if (release.end == 0L) "No upcoming unlock shown"
             else ClockLabels.deadline(release.end, now, activity.use24Hour, "Unlocks")
-        RunningTimer(title, countdownEnd, unlock, showCountdown = onlyTest || release.end != 0L) {
+        RunningTimer(title, countdownEnd, unlock, showCountdown = onlyTest || release.end != 0L,
+            warning = !onlyTest && !state.hardEnforced) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                 if (onlyTest) TextButton(onClick = { activity.hardAction(FocusService.END_TEST) }) { Text("End test") }
                 if (!state.hardEnforced && state.admin && state.secure) TextButton(onClick = activity::refreshHard) { Text("Activate") }
@@ -270,7 +308,7 @@ private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean, en
                 color = if (enforced) colors.primary else colors.error, style = MaterialTheme.typography.labelMedium)
             ended -> TextButton(onClick = onDelete, enabled = changesAllowed) { Text("Delete") }
             else -> Switch(rule.enabled, { onToggle() }, enabled = changesAllowed,
-                modifier = Modifier.semantics { contentDescription = "${rule.name} schedule" })
+                modifier = Modifier.semantics { contentDescription = activity.scheduleDescription(rule) })
         }
     }
 }
@@ -288,15 +326,18 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
         }
         val countdownEnd = if (paused) minOf(state.breaks.until, session.timer.elapsedEnd) else session.timer.elapsedEnd
         val detail = "Session ends with this break.".takeIf { paused && countdownEnd == session.timer.elapsedEnd }
-        RunningTimer(title, countdownEnd, detail) {
+        RunningTimer(title, countdownEnd, detail, paused = paused, warning = !state.blockingConnected) {
             when {
                 session.test -> PrimaryButton("End test", SoftBlocker::endTest)
-                !state.blockingConnected -> PrimaryButton("Reconnect", { activity.openSettings(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) })
+                !state.blockingConnected -> {
+                    PrimaryButton("Reconnect", { activity.openSettings(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) })
+                    TextButton(onClick = { activity.openRuleTightening(state.softSessionId) }) { Text("Rules") }
+                }
                 else -> {
                     if (paused) PrimaryButton("Resume", { activity.resumeSoft(state.softSessionId) })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
-                        TextButton(onClick = { activity.sheet = "extend" }) { Text("Add time") }
-                        TextButton(onClick = { activity.openRuleTightening(state.softSessionId) }) { Text("Tighten rules") }
+                        TextButton(onClick = { activity.openExtension(state.softSessionId) }) { Text("Add time") }
+                        TextButton(onClick = { activity.openRuleTightening(state.softSessionId) }) { Text("Rules") }
                     }
                     BreakRow(activity, state)
                 }
@@ -318,16 +359,8 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
 }
 
 @Composable
-internal fun LockNotificationSetup(activity: MainActivity, state: FocusSnapshot) {
-    val step = state.notificationSetup ?: return
-    GroupCard {
-        ActionRow(step.label, icon = "Lock") { activity.openNotificationSetup(step) }
-    }
-}
-
-@Composable
 internal fun SoftPolicyCard(allowlist: Boolean, select: (Boolean) -> Unit) {
-    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = !allowlist, onClick = { select(false) }, label = { Text("Blocklist") })
         FilterChip(selected = allowlist, onClick = { select(true) }, label = { Text("Allowlist") })
     }
@@ -370,27 +403,32 @@ internal fun InsetDivider() = HorizontalDivider(Modifier.padding(horizontal = 16
 // Size the entire clock once per digit count. Seconds can change without shifting the layout.
 @Composable
 internal fun TimerValue(clock: String, modifier: Modifier = Modifier,
-                        size: Int = 44, centered: Boolean = false, accentSeconds: Boolean = false) {
+                        size: Int = 44, centered: Boolean = false, accentSeconds: Boolean = false,
+                        ink: Color = MaterialTheme.colorScheme.onSurface) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart) {
-        val style = remember(clock.length, size, constraints.maxWidth, measurer) {
+        val style = remember(clock.length, size, constraints.maxWidth, measurer, LocalDensity.current) {
             val base = TextStyle(fontSize = size.sp, fontWeight = FontWeight.Medium,
-                letterSpacing = (-1).sp, fontFeatureSettings = "'tnum'")
+                letterSpacing = (-0.012).em, fontFeatureSettings = "'tnum'")
             val sample = "8".repeat(clock.length - 6) + ":88:88"
             val width = measurer.measure(sample, base, softWrap = false).size.width.coerceAtLeast(1)
-            val scale = (constraints.maxWidth.toFloat() / width).coerceIn(0.1f, 1f)
+            // Nonlinear accessibility font scaling means resizing sp once can still clip.
+            var scale = (constraints.maxWidth * 0.98f / width).coerceIn(0.1f, 1f)
+            while (scale > 0.1f && measurer.measure(sample, base.copy(fontSize = (size * scale).sp),
+                    softWrap = false).size.width > constraints.maxWidth) scale *= 0.96f
             base.copy(fontSize = (size * scale).sp, lineHeight = (size * 1.2f * scale).sp)
         }
-        val secondsColor = MaterialTheme.colorScheme.secondary
+        val secondsColor = if (ink == MaterialTheme.colorScheme.onSurface) MaterialTheme.colorScheme.secondary else ink
         val display = buildAnnotatedString {
             append(clock)
             if (accentSeconds) {
-                val tone = SpanStyle(color = secondsColor)
-                addStyle(tone, clock.length - 6, clock.length - 5)
-                addStyle(tone, clock.length - 3, clock.length)
+                val separator = SpanStyle(color = secondsColor, fontWeight = FontWeight.Light)
+                addStyle(separator, clock.length - 6, clock.length - 5)
+                addStyle(separator, clock.length - 3, clock.length - 2)
+                addStyle(SpanStyle(color = secondsColor), clock.length - 2, clock.length)
             }
         }
-        Text(display, style = style, maxLines = 1, softWrap = false)
+        Text(display, style = style, color = ink, maxLines = 1, softWrap = false)
     }
 }
 

@@ -3,6 +3,7 @@ package com.focuslock.app;
 import android.content.Context;
 import android.os.SystemClock;
 import java.util.Map;
+import java.util.Set;
 import static com.focuslock.app.Rule.MINUTE;
 
 public final class SoftSessionTest {
@@ -30,6 +31,7 @@ public final class SoftSessionTest {
         history.sample(40 * MINUTE, END, ACTIVE, 0);
         check(total(disconnected, 60) == 30, "exclude disconnected time");
         checkBreaks();
+        checkRulesAndExtension();
         System.out.println("Soft Lock break, daily allowance and delayed history assertions passed");
     }
 
@@ -50,25 +52,58 @@ public final class SoftSessionTest {
         Context c = new Context();
         long midnight = Rule.DAY * MINUTE;
         SystemClock.now = midnight - 4 * MINUTE;
-        SoftStore.session.timer = new SessionClock(c).start(5 * MINUTE);
+        SoftStore store = new SoftStore(c);
+        store.start(5 * MINUTE, Set.of("allowed"), Set.of(), false, true, false);
+        String current = store.sessionId();
         FocusService.hardEnforcedUntil = midnight - 3 * MINUTE;
         check(!EmergencyBreaks.current(c).available(SystemClock.now), "hide while Hard Lock is enforced");
-        check(!EmergencyBreaks.begin(c, ID), "cannot spend under Hard Lock");
+        check(!EmergencyBreaks.begin(c, current), "cannot spend under Hard Lock");
         SystemClock.now += MINUTE;
         check(!EmergencyBreaks.begin(c, "soft/old"), "reject old notification");
         SoftBlocker.connected = false;
-        check(!EmergencyBreaks.begin(c, ID), "reject disconnected break");
+        check(!EmergencyBreaks.begin(c, current), "reject disconnected break");
         SoftBlocker.connected = true;
         check(EmergencyBreaks.current(c).remaining() == 3, "failed actions preserve quota");
-        check(EmergencyBreaks.begin(c, ID), "break works after Hard Lock ends");
-        check(!EmergencyBreaks.begin(c, ID), "double tap");
-        check(EmergencyBreaks.resume(c, ID), "resume early");
+        check(EmergencyBreaks.begin(c, current), "break works after Hard Lock ends");
+        check(!EmergencyBreaks.begin(c, current), "double tap");
+        check(EmergencyBreaks.resume(c, current), "resume early");
         check(EmergencyBreaks.current(c).remaining() == 2, "resume keeps usage");
         SystemClock.now = midnight;
         check(EmergencyBreaks.current(c).remaining() == 3, "daily refill");
         check(EmergencyBreaks.current(c).duration(midnight) == MINUTE, "preview uses actual session time left");
-        check(EmergencyBreaks.begin(c, ID), "break across day boundary");
+        check(EmergencyBreaks.begin(c, current), "break across day boundary");
         check(EmergencyBreaks.current(c).until == midnight + MINUTE, "end capped at session end");
+    }
+
+    private static void checkRulesAndExtension() {
+        SystemClock.now = MINUTE;
+        SoftStore store = new SoftStore(new Context());
+        Set<String> allowed = Set.of("maps", "calendar");
+        Set<String> blocked = Set.of("social");
+        Set<String> sites = Set.of("example.org");
+        store.saveDraft(true, true, false, allowed, blocked, sites);
+        check(store.draftAllowlist() && store.draftTabs(), "saved mode and tabs");
+        check(store.selectedApps(false).equals(blocked) && store.blockedSites().equals(sites), "keep both lists");
+        store.start(END, allowed, Set.of(), false, true, true);
+        String session = store.sessionId();
+        long deadline = store.read().timer.elapsedEnd;
+        store.saveDraft(false, false, true, Set.of("mail"), blocked, sites);
+        check(store.read().apps.equals(allowed) && store.read().allowBrowserTabs, "draft cannot change session");
+        check(!store.tighten(session, false, blocked, sites), "cannot change mode");
+        check(store.tighten(session, true, Set.of("maps", "other"), Set.of()), "remove permission");
+        check(store.read().apps.equals(Set.of("calendar")), "allowlist only shrinks");
+        check(!store.extend(SoftExtension.ONE_DAY, "old", deadline), "stale confirmation");
+        check(store.read().timer.elapsedEnd == deadline, "unchanged without a valid confirmation");
+        check(store.extend(SoftExtension.ONE_DAY, session, deadline), "add one day");
+        check(!store.extend(SoftExtension.ONE_DAY, session, deadline), "no duplicate extension");
+        check(store.read().timer.elapsedEnd == deadline + Rule.DAY * MINUTE, "24 elapsed hours");
+        SystemClock.now = store.read().timer.elapsedEnd;
+        check(!store.tighten(session, true, allowed, Set.of()), "expired session");
+        store.start(END, blocked, sites, true, false, false);
+        check(store.tighten(store.sessionId(), false, Set.of("video"), Set.of("example.com")), "block more");
+        check(store.read().apps.equals(Set.of("social", "video")) &&
+                store.read().sites.equals(Set.of("example.org", "example.com")), "blocklist only grows");
+        System.out.println("Session rules, saved drafts and duplicate extension checks passed");
     }
 
     private static void check(boolean ok, String message) {

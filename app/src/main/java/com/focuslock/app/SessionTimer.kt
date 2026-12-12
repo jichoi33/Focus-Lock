@@ -74,10 +74,16 @@ internal fun SessionTimer(
 @Composable
 internal fun RunningTimer(
     title: String?, end: Long, detail: String?, showCountdown: Boolean = true,
+    paused: Boolean = false, warning: Boolean = false,
     controls: @Composable ColumnScope.() -> Unit
 ) {
     TimerLayout(face = {
-        if (title != null) Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        val ink = when {
+            warning -> MaterialTheme.colorScheme.error
+            paused -> breakColor()
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+        if (title != null) Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, color = ink)
         if (showCountdown) {
             val time by produceState(initialValue = SystemClock.elapsedRealtime(), end) {
                 value = SystemClock.elapsedRealtime()
@@ -86,7 +92,7 @@ internal fun RunningTimer(
                     value = SystemClock.elapsedRealtime()
                 }
             }
-            TimerValue(DurationLabels.remaining(end - time), size = 64, centered = true, accentSeconds = true)
+            TimerValue(DurationLabels.remaining(end - time), size = 64, centered = true, accentSeconds = true, ink = ink)
         }
         if (detail != null) Text(detail, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)

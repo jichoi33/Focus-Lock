@@ -25,20 +25,13 @@ final class ClockLabels {
     }
 }
 
-final class SoftStore {
-    static final class Session {
-        final boolean test = false;
-        TimedDeadline timer;
-        boolean active(long elapsed) { return timer.elapsedEnd > elapsed; }
-    }
-    static final Session session = new Session();
-    SoftStore(Context context) {}
-    Session read() { return session; }
-    String sessionId() { return "soft/current"; }
+final class SessionUninstallPolicy {
+    static void reconcile(Context context, Rule.State state, SoftStore.Session soft, SessionClock clock) {}
 }
 
 final class FocusStore {
     FocusStore(Context context) {}
+    Rule.State state(SessionClock clock) { return new Rule.State(); }
     boolean emergencyAllowed() { return true; }
     void setEmergencyAllowed(boolean enabled) { throw new UnsupportedOperationException(); }
 }

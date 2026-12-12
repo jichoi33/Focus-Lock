@@ -1,5 +1,10 @@
 package com.focuslock.app
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.text.rememberTextMeasurer
 import android.media.AudioAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -50,20 +55,20 @@ import androidx.compose.ui.text.TextStyle
 private val light = lightColorScheme(
     primary = Color(0xFF1659CD), onPrimary = Color.White, secondary = Color(0xFF526D97),
     primaryContainer = Color(0xFFE9F1FF), onPrimaryContainer = Color(0xFF173F87),
-    background = Color(0xFFF7F9FD), onBackground = Color(0xFF142038),
+    background = Color(0xFFF4F6FA), onBackground = Color(0xFF142038),
     surface = Color.White, onSurface = Color(0xFF142038),
     surfaceVariant = Color(0xFFF1F3F8), onSurfaceVariant = Color(0xFF555E70),
-    surfaceContainer = Color(0xFFF6F7FA), surfaceContainerHighest = Color(0xFFE9EDF4),
-    outline = Color(0xFF767F90), outlineVariant = Color(0xFFE1E5EE)
+    surfaceContainer = Color(0xFFF6F7FA), surfaceContainerHighest = Color(0xFFE5EAF2),
+    outline = Color(0xFF767F90), outlineVariant = Color(0xFFDBE1EB)
 )
 private val dark = darkColorScheme(
     primary = Color(0xFFA9C7FF), onPrimary = Color(0xFF102E62), secondary = Color(0xFFA5BBDF),
     primaryContainer = Color(0xFF243A5F), onPrimaryContainer = Color(0xFFD5E4FF),
-    background = Color(0xFF10151F), onBackground = Color(0xFFECF2FF),
-    surface = Color(0xFF1D2532), onSurface = Color(0xFFECF2FF),
-    surfaceVariant = Color(0xFF242B37), onSurfaceVariant = Color(0xFFBBC4D5),
-    surfaceContainer = Color(0xFF202632), surfaceContainerHighest = Color(0xFF243046),
-    outline = Color(0xFF969EAC), outlineVariant = Color(0xFF343D4F)
+    background = Color(0xFF141518), onBackground = Color(0xFFF1F2F5),
+    surface = Color(0xFF202126), onSurface = Color(0xFFF1F2F5),
+    surfaceVariant = Color(0xFF292B31), onSurfaceVariant = Color(0xFFC1C3CB),
+    surfaceContainer = Color(0xFF24252B), surfaceContainerHighest = Color(0xFF2E3037),
+    outline = Color(0xFF969EAC), outlineVariant = Color(0xFF3B3D46)
 )
 private val focusType = Typography(
     headlineLarge = TextStyle(fontSize = 34.sp, lineHeight = 42.sp, letterSpacing = (-0.9).sp, fontWeight = FontWeight.Bold),
@@ -85,8 +90,15 @@ internal fun FocusTheme(content: @Composable () -> Unit) {
     }
 }
 
+@Composable
+internal fun breakColor() = if (isSystemInDarkTheme()) Color(0xFFFFCC77) else Color(0xFF905000)
+
 private enum class GlyphPath(val path: String) {
     Lock("M7 10V7a5 5 0 0 1 10 0v3 M6 10h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2 Z M12 15v2"),
+    Pause("M8 5v14 M16 5v14"),
+    Alert("M10.3 4.1a2 2 0 0 1 3.4 0l8 14A2 2 0 0 1 20 21H4a2 2 0 0 1-1.7-2.9z M12 9v5 M12 17v.2"),
+    Play("M7 4v16l13-8z"),
+    Download("M12 3v12 M7 10l5 5 5-5 M4 17v4h16v-4"),
     Sliders("M5 3v3 M5 10v11 M12 3v9 M12 16v5 M19 3v2 M19 9v12 M3 8h4 M10 14h4 M17 7h4"),
     Chev("m9 6 6 6-6 6"),
     Edit("M16.5 4.5l3 3 M4 16 17 3a2.2 2.2 0 0 1 3 3L7 19l-4 1z"),
@@ -187,7 +199,7 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
 
 @Composable
 internal fun WheelRow(modifier: Modifier = Modifier, content: @Composable RowScope.(Dp) -> Unit) {
-    val rowHeight = with(LocalDensity.current) { (36.sp.toDp() + 12.dp).coerceAtLeast(48.dp) }
+    val rowHeight = with(LocalDensity.current) { (42.sp.toDp() + 10.dp).coerceAtLeast(52.dp) }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Spacer(Modifier.fillMaxWidth().height(rowHeight).background(
             MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.large))
@@ -225,38 +237,57 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
             }
         }
     }
-    VerticalPager(
-        state = pager,
-        modifier = modifier.height(rowHeight * 3).clearAndSetSemantics {
-            contentDescription = label
-            stateDescription = format(value)
-            if (range.first != range.last) {
-                progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat(),
-                    steps = range.last - range.first - 1)
-                setProgress { requested ->
-                    val index = requested.roundToInt().coerceIn(range) - range.first
-                    scope.launch { pager.scrollToPage(index) }
-                    true
-                }
+    val measurer = rememberTextMeasurer()
+    val face = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "'tnum'")
+    BoxWithConstraints(modifier) {
+        // Size to the widest item once, including AM/PM and the three-digit hour values.
+        val style = remember(measurer, face, range, label, constraints.maxWidth) {
+            // Tabular digits share a width. Measure each shape once rather than all 60 minutes.
+            val digits = Regex("[0-9]")
+            val samples = range.map { format(it).replace(digits, "8") }.distinct()
+            fun fits(style: TextStyle) = samples.all {
+                measurer.measure(it, style, softWrap = false).size.width <= constraints.maxWidth
             }
-        },
-        contentPadding = PaddingValues(vertical = rowHeight),
-        flingBehavior = PagerDefaults.flingBehavior(pager, pagerSnapDistance = PagerSnapDistance.atMost(12)),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) { index ->
-        val selected = index == pager.currentPage
-        val number = index + range.first
-        Box(Modifier.fillMaxSize().clickable { scope.launch { pager.animateScrollToPage(index) } },
-            contentAlignment = Alignment.Center) {
-            Text(format(number),
-                modifier = Modifier.graphicsLayer {
-                    val distance = abs(index - pager.currentPage - pager.currentPageOffsetFraction).coerceAtMost(1f)
-                    scaleX = 1f - 0.31f * distance
-                    scaleY = scaleX
-                },
-                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "'tnum'"),
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) colors.primary else colors.onSurfaceVariant)
+            var result = face
+            while (result.fontSize > 12.sp && !fits(result)) {
+                result = result.copy(fontSize = result.fontSize * 0.94f, lineHeight = result.lineHeight * 0.94f)
+            }
+            result
+        }
+        VerticalPager(
+            state = pager,
+            modifier = Modifier.fillMaxWidth().height(rowHeight * 3).clearAndSetSemantics {
+                contentDescription = label
+                stateDescription = format(value)
+                if (range.first != range.last) {
+                    progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat(),
+                        steps = range.last - range.first - 1)
+                    setProgress { requested ->
+                        val index = requested.roundToInt().coerceIn(range) - range.first
+                        scope.launch { pager.scrollToPage(index) }
+                        true
+                    }
+                }
+            },
+            contentPadding = PaddingValues(vertical = rowHeight),
+            flingBehavior = PagerDefaults.flingBehavior(pager, pagerSnapDistance = PagerSnapDistance.atMost(12)),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) { index ->
+            val selected = index == pager.currentPage
+            val number = index + range.first
+            Box(Modifier.fillMaxSize().clickable { scope.launch { pager.animateScrollToPage(index) } },
+                contentAlignment = Alignment.Center) {
+                Text(format(number),
+                    modifier = Modifier.graphicsLayer {
+                        val distance = abs(index - pager.currentPage - pager.currentPageOffsetFraction).coerceAtMost(1f)
+                        scaleX = 1f - 0.23f * distance
+                        scaleY = scaleX
+                        alpha = 1f - 0.28f * distance
+                    },
+                    style = style, maxLines = 1, softWrap = false,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) colors.primary else colors.onSurfaceVariant)
+            }
         }
     }
 }
@@ -267,8 +298,17 @@ internal fun Caption(text: String, modifier: Modifier = Modifier) =
 
 @Composable
 internal fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-                          colors: ButtonColors = ButtonDefaults.buttonColors()) {
-    Button(onClick, modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(18.dp), colors = colors) {
-        Text(label)
+                          colors: ButtonColors = ButtonDefaults.buttonColors(), enabled: Boolean = true) {
+    val input = remember { MutableInteractionSource() }
+    val pressed by input.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.978f else 1f,
+        animationSpec = tween(if (pressed) 75 else 145), label = "button press")
+    val view = LocalView.current
+    Button({
+        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        onClick()
+    }, modifier.fillMaxWidth().heightIn(min = 54.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+        interactionSource = input, enabled = enabled, shape = RoundedCornerShape(18.dp), colors = colors) {
+        Text(label, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
