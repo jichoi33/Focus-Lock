@@ -2,9 +2,10 @@ package com.focuslock.app
 
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,7 +30,7 @@ private fun TimerLayout(
         val height = maxHeight
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .heightIn(min = height).padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
+                .heightIn(min = height).padding(start = FocusDesign.gutter, end = FocusDesign.gutter, bottom = FocusDesign.gutter),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Spacer(Modifier.height(0.dp))
@@ -38,7 +39,7 @@ private fun TimerLayout(
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 face()
             }
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp),
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FocusDesign.gap),
                 horizontalAlignment = Alignment.CenterHorizontally, content = controls)
         }
     }
@@ -50,12 +51,16 @@ internal fun SessionTimer(
     option: String?, icon: String, open: () -> Unit, test: (() -> Unit)? = null
 ) {
     TimerLayout(face = {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        Column(Modifier.fillMaxWidth().clip(FocusDesign.card)
             .clickable(role = Role.Button, onClickLabel = "Edit duration", onClick = edit)
             .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val total = duration.total
             if (total != null) TimerValue(durationLabel(total), size = 64, centered = true, accentSeconds = true)
-            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            val colors = MaterialTheme.colorScheme
+            Row(Modifier.padding(top = 12.dp)
+                .background(colors.surface.copy(.76f), FocusDesign.pill)
+                .border(1.dp, colors.outlineVariant.copy(.65f), FocusDesign.pill)
+                .padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Symbol("Edit", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(if (total == null) "Set time" else "Edit time", color = MaterialTheme.colorScheme.primary,

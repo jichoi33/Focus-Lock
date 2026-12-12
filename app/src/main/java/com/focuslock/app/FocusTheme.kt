@@ -21,13 +21,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,22 +54,22 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.text.TextStyle
 
 private val light = lightColorScheme(
-    primary = Color(0xFF1659CD), onPrimary = Color.White, secondary = Color(0xFF526D97),
+    primary = Color(0xFF124FBF), onPrimary = Color.White, secondary = Color(0xFF435F8F),
     primaryContainer = Color(0xFFE9F1FF), onPrimaryContainer = Color(0xFF173F87),
     background = Color(0xFFF4F6FA), onBackground = Color(0xFF142038),
     surface = Color.White, onSurface = Color(0xFF142038),
     surfaceVariant = Color(0xFFF1F3F8), onSurfaceVariant = Color(0xFF555E70),
-    surfaceContainer = Color(0xFFF6F7FA), surfaceContainerHighest = Color(0xFFE5EAF2),
+    surfaceContainer = Color(0xFFF6F7FA), surfaceContainerHighest = Color(0xFFD7E3F5),
     outline = Color(0xFF767F90), outlineVariant = Color(0xFFDBE1EB)
 )
 private val dark = darkColorScheme(
     primary = Color(0xFFA9C7FF), onPrimary = Color(0xFF102E62), secondary = Color(0xFFA5BBDF),
     primaryContainer = Color(0xFF243A5F), onPrimaryContainer = Color(0xFFD5E4FF),
-    background = Color(0xFF141518), onBackground = Color(0xFFF1F2F5),
-    surface = Color(0xFF202126), onSurface = Color(0xFFF1F2F5),
-    surfaceVariant = Color(0xFF292B31), onSurfaceVariant = Color(0xFFC1C3CB),
-    surfaceContainer = Color(0xFF24252B), surfaceContainerHighest = Color(0xFF2E3037),
-    outline = Color(0xFF969EAC), outlineVariant = Color(0xFF3B3D46)
+    background = Color(0xFF101725), onBackground = Color(0xFFF1F2F5),
+    surface = Color(0xFF192439), onSurface = Color(0xFFF1F2F5),
+    surfaceVariant = Color(0xFF243047), onSurfaceVariant = Color(0xFFC3CEE4),
+    surfaceContainer = Color(0xFF1C283F), surfaceContainerHighest = Color(0xFF2C3954),
+    outline = Color(0xFF969EAC), outlineVariant = Color(0xFF374563)
 )
 private val focusType = Typography(
     headlineLarge = TextStyle(fontSize = 34.sp, lineHeight = 42.sp, letterSpacing = (-0.9).sp, fontWeight = FontWeight.Bold),
@@ -129,8 +130,8 @@ internal fun GroupCard(modifier: Modifier = Modifier, content: @Composable Colum
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surface,
+        shape = FocusDesign.card,
+        color = colors.surface.copy(alpha = .94f),
         border = BorderStroke(1.dp, colors.outlineVariant)
     ) { Column(content = content) }
 }
@@ -138,7 +139,7 @@ internal fun GroupCard(modifier: Modifier = Modifier, content: @Composable Colum
 @Composable
 internal fun TimerCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(28.dp)
+    val shape = FocusDesign.sheet
     Column(
         modifier.fillMaxWidth()
             .background(colors.primaryContainer, shape)
@@ -201,8 +202,11 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
 internal fun WheelRow(modifier: Modifier = Modifier, content: @Composable RowScope.(Dp) -> Unit) {
     val rowHeight = with(LocalDensity.current) { (42.sp.toDp() + 10.dp).coerceAtLeast(52.dp) }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Spacer(Modifier.fillMaxWidth().height(rowHeight).background(
-            MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.large))
+        val colors = MaterialTheme.colorScheme
+        Spacer(Modifier.fillMaxWidth().height(rowHeight)
+            .background(Brush.verticalGradient(listOf(colors.primaryContainer, colors.primaryContainer.copy(.66f))),
+                FocusDesign.segment)
+            .border(1.dp, colors.primary.copy(.1f), FocusDesign.segment))
         Row(Modifier.fillMaxWidth()) { content(rowHeight) }
     }
 }
@@ -219,14 +223,14 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
     LaunchedEffect(pager, view) {
         val context = view.context
         val motor = context.getSystemService(Vibrator::class.java)
-        val pulse = VibrationEffect.createOneShot(22, 220)
+        val pulse = VibrationEffect.createOneShot(FocusDesign.wheelPulseMs, FocusDesign.wheelStrength)
         val touch = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         var lastPulse = 0L
         snapshotFlow { pager.currentPage + range.first }.collect { selected ->
             if (selected != latestValue) {
                 val now = SystemClock.uptimeMillis()
-                if (now - lastPulse >= 38 && view.isHapticFeedbackEnabled &&
+                if (now - lastPulse >= FocusDesign.wheelIntervalMs && view.isHapticFeedbackEnabled &&
                     Settings.System.getInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0) {
                     if (motor?.hasVibrator() == true) motor.vibrate(pulse, touch)
                     else view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 27)
@@ -279,10 +283,13 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
                 contentAlignment = Alignment.Center) {
                 Text(format(number),
                     modifier = Modifier.graphicsLayer {
-                        val distance = abs(index - pager.currentPage - pager.currentPageOffsetFraction).coerceAtMost(1f)
-                        scaleX = 1f - 0.23f * distance
+                        val position = pager.getOffsetDistanceInPages(index).coerceIn(-1.5f, 1.5f)
+                        val distance = abs(position)
+                        cameraDistance = 14f * density
+                        rotationX = -25f * position
+                        scaleX = 1f - .16f * distance
                         scaleY = scaleX
-                        alpha = 1f - 0.28f * distance
+                        alpha = 1f - .33f * distance
                     },
                     style = style, maxLines = 1, softWrap = false,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -298,17 +305,26 @@ internal fun Caption(text: String, modifier: Modifier = Modifier) =
 
 @Composable
 internal fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-                          colors: ButtonColors = ButtonDefaults.buttonColors(), enabled: Boolean = true) {
+                          enabled: Boolean = true) {
     val input = remember { MutableInteractionSource() }
     val pressed by input.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.978f else 1f,
-        animationSpec = tween(if (pressed) 75 else 145), label = "button press")
+        animationSpec = tween(if (pressed) FocusDesign.pressMs else FocusDesign.releaseMs), label = "button press")
     val view = LocalView.current
+    val dark = isSystemInDarkTheme()
+    val fill = remember(dark) {
+        Brush.linearGradient(if (dark) listOf(Color(0xFFB4D8FF), Color(0xFF9EBBFF))
+            else listOf(Color(0xFF1B68D7), Color(0xFF2849C3)))
+    }
+    val background = if (enabled) Modifier.background(fill, FocusDesign.card) else Modifier
     Button({
         view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         onClick()
-    }, modifier.fillMaxWidth().heightIn(min = 54.dp).graphicsLayer { scaleX = scale; scaleY = scale },
-        interactionSource = input, enabled = enabled, shape = RoundedCornerShape(18.dp), colors = colors) {
+    }, modifier.fillMaxWidth().heightIn(min = FocusDesign.actionHeight)
+        .graphicsLayer { scaleX = scale; scaleY = scale }.then(background),
+        interactionSource = input, enabled = enabled, shape = FocusDesign.card,
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onPrimary)) {
         Text(label, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }

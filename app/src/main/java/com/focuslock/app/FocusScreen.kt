@@ -13,6 +13,7 @@ import kotlin.math.abs
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.stateDescription
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -70,23 +70,26 @@ internal fun FocusWorkspace(activity: MainActivity) {
         return
     }
     val colors = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().imePadding(),
-        contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 540.dp).fillMaxWidth().fillMaxHeight()) {
-            WorkspaceHeader(
-                Modifier.padding(start = 22.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                onStatistics = { activity.sheet = Sheet.Statistics },
-                onSettings = { activity.sheet = Sheet.Settings }
-            )
-            // Notification intents can request either page even during a fling.
-            key(activity.navigationRequest) {
-                val pager = remember { PagerState(activity.mode.ordinal) { FocusMode.entries.size } }
-                val scope = rememberCoroutineScope()
-                val visibleMode = FocusMode.entries[pager.currentPage]
-                SideEffect { activity.mode = visibleMode }
+    // A notification can navigate to another page even in the middle of a fling.
+    key(activity.navigationRequest) {
+        val pager = remember { PagerState(activity.mode.ordinal) { FocusMode.entries.size } }
+        val scope = rememberCoroutineScope()
+        val visibleMode = FocusMode.entries[pager.currentPage]
+        SideEffect { activity.mode = visibleMode }
+        val softness by animateDpAsState(if (dialogOpen) 8.dp else 0.dp,
+            tween(FocusDesign.fadeMs), label = "Sheet backdrop")
+        Box(Modifier.fillMaxSize().background(colors.background).blur(softness),
+            contentAlignment = Alignment.TopCenter) {
+            HomeScene(pager, Modifier.matchParentSize())
+            Column(Modifier.safeDrawingPadding().imePadding().widthIn(max = 540.dp).fillMaxSize()) {
+                WorkspaceHeader(
+                    Modifier.padding(start = FocusDesign.gutter, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    onStatistics = { activity.sheet = Sheet.Statistics },
+                    onSettings = { activity.sheet = Sheet.Settings }
+                )
                 ModeControl(visibleMode, { mode ->
-                    scope.launch { pager.animateScrollToPage(mode.ordinal, animationSpec = tween(255)) }
-                }, Modifier.padding(horizontal = 22.dp), state, pager)
+                    scope.launch { pager.animateScrollToPage(mode.ordinal, animationSpec = tween(FocusDesign.pageMs)) }
+                }, Modifier.padding(horizontal = FocusDesign.gutter), state, pager)
                 HorizontalPager(
                     state = pager,
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -145,11 +148,11 @@ internal fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifie
                          state: FocusSnapshot? = null, pager: PagerState? = null) {
     val colors = MaterialTheme.colorScheme
     val now = SystemClock.elapsedRealtime()
-    BoxWithConstraints(modifier.fillMaxWidth().background(colors.surfaceContainerHighest, RoundedCornerShape(16.dp))
+    BoxWithConstraints(modifier.fillMaxWidth().background(colors.surfaceContainerHighest.copy(alpha = .75f), FocusDesign.card)
         .padding(4.dp)) {
         val width = (maxWidth - 4.dp) / 2
         val offset = if (pager == null) animateDpAsState(if (mode == FocusMode.Hard) 0.dp else width + 4.dp,
-            animationSpec = tween(210), label = "mode position") else null
+            animationSpec = tween(FocusDesign.pageMs), label = "mode position") else null
         Box(Modifier.matchParentSize()) {
             Surface(Modifier.offset {
                 val dx = if (pager != null) (width + 4.dp) *
@@ -157,7 +160,7 @@ internal fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifie
                 else requireNotNull(offset).value
                 IntOffset(dx.roundToPx(), 0)
             }.width(width).fillMaxHeight(), color = colors.surface,
-                shape = RoundedCornerShape(12.dp), shadowElevation = 1.dp) {}
+                shape = FocusDesign.segment, shadowElevation = 2.dp) {}
         }
         Row(Modifier.fillMaxWidth().selectableGroup().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -178,8 +181,8 @@ internal fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifie
                     paused -> breakColor()
                     selected -> colors.primary
                     else -> colors.onSurfaceVariant
-                }, tween(175), label = "mode label")
-                Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp))
+                }, tween(FocusDesign.fadeMs), label = "mode label")
+                Row(Modifier.weight(1f).fillMaxHeight().clip(FocusDesign.segment)
                     .selectable(selected, role = Role.Tab, onClick = { onChange(item) })
                     .semantics { if (status != null) stateDescription = status }
                     .heightIn(min = 48.dp).padding(vertical = 7.dp, horizontal = 4.dp),
@@ -395,7 +398,7 @@ internal fun ActionRow(title: String, description: String? = null, value: String
     val colors = MaterialTheme.colorScheme
     val stackValue = value != null && (LocalDensity.current.fontScale > 1.15f ||
         LocalConfiguration.current.screenWidthDp < 360 || value.length > 14)
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 54.dp)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = FocusDesign.actionHeight)
         .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         if (icon != null) Symbol(icon, tint = colors.primary)
@@ -411,7 +414,7 @@ internal fun ActionRow(title: String, description: String? = null, value: String
 
 @Composable
 internal fun SwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit, enabled: Boolean = true) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 5.dp),
+    Row(Modifier.fillMaxWidth().heightIn(min = FocusDesign.actionHeight).padding(horizontal = 16.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Switch(checked, onChecked, enabled = enabled)
@@ -431,7 +434,7 @@ internal fun TimerValue(clock: String, modifier: Modifier = Modifier,
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart) {
         val style = remember(clock.length, size, constraints.maxWidth, measurer, LocalDensity.current) {
             val base = TextStyle(fontSize = size.sp, fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.012).em, fontFeatureSettings = "'tnum'")
+                letterSpacing = (-0.028).em, fontFeatureSettings = "'tnum'")
             val sample = "8".repeat(clock.length - 6) + ":88:88"
             val width = measurer.measure(sample, base, softWrap = false).size.width.coerceAtLeast(1)
             // Nonlinear accessibility font scaling means resizing sp once can still clip.
@@ -467,8 +470,8 @@ private fun WorkspacePreview(mode: FocusMode) {
     FocusTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
-                WorkspaceHeader(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), {}, {})
-                ModeControl(mode, {}, Modifier.padding(horizontal = 22.dp))
+                WorkspaceHeader(Modifier.padding(horizontal = FocusDesign.gutter, vertical = 8.dp), {}, {})
+                ModeControl(mode, {}, Modifier.padding(horizontal = FocusDesign.gutter))
                 val hard = mode == FocusMode.Hard
                 SessionTimer(DurationInput.of(if (hard) DEFAULT_HARD_MINUTES else Rule.DAY),
                     {}, "Start", {}, if (hard) "Schedules" else "Allowlist", if (hard) "Calendar" else "List", {})

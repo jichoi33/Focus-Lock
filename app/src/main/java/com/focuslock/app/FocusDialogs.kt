@@ -244,7 +244,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             confirmButton = { TextButton(onClick = { dismiss(); prompt.confirm() }) { Text(prompt.action) } },
             dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } },
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(26.dp)
+            shape = FocusDesign.sheet
         )
     }
 }
@@ -273,13 +273,13 @@ internal fun FocusDialog(
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (dock) 0.dp else 16.dp),
             contentAlignment = Alignment.Center) {
             val compact = maxHeight < 260.dp * LocalDensity.current.fontScale
-            val shape = if (dock) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                else RoundedCornerShape(26.dp)
+            val shape = if (dock) FocusDesign.dock
+                else FocusDesign.sheet
             Surface(Modifier.widthIn(max = if (dock) 600.dp else 480.dp).fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface, shape = shape) {
                 Column(Modifier.padding(horizontal = if (compact) 12.dp else sidePadding,
                     vertical = if (compact) 4.dp else 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp)) {
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else FocusDesign.gap)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         val typography = MaterialTheme.typography
                         Text(title, Modifier.weight(1f), style = when {

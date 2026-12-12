@@ -93,9 +93,8 @@ private fun ResultDetails(result: CompletedLock, base: Color, highlight: Color, 
                 letterSpacing = (-1.4).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             if (result.millis >= 1000) {
                 Spacer(Modifier.height(8.dp))
-                CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color(0xFFF3EEFC)) {
-                    TimerValue(DurationLabels.elapsed(result.millis), size = 32, centered = true)
-                }
+                TimerValue(DurationLabels.elapsed(result.millis), size = 32, centered = true,
+                    ink = Color(0xFFF3EEFC))
             }
         }
         val shape = RoundedCornerShape(20.dp)
