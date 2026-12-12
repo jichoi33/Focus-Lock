@@ -155,6 +155,8 @@ class MainActivity : ComponentActivity() {
     }
     internal var completion by mutableStateOf<CompletedLock?>(null)
         private set
+    internal var navigationRequest by mutableStateOf(0L)
+        private set
     internal var mode by mutableStateOf(FocusMode.Soft)
     internal var quickDuration by mutableStateOf(DurationInput.of(DEFAULT_HARD_MINUTES))
     internal var softDuration by mutableStateOf(DurationInput.of(Rule.DAY))
@@ -245,7 +247,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (sheet == CELEBRATION_PREVIEW) sheet = null
-        intent.lockMode()?.let { mode = it }
+        intent.lockMode()?.let {
+            mode = it
+            navigationRequest++
+        }
         update()
         openReminderSchedule(intent)
         openSoftBreak(intent)

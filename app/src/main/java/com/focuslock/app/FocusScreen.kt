@@ -6,7 +6,10 @@ import android.os.SystemClock
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
@@ -75,16 +78,30 @@ internal fun FocusWorkspace(activity: MainActivity) {
                 onStatistics = { activity.sheet = "statistics" },
                 onSettings = { activity.sheet = "settings" }
             )
-            ModeControl(activity.mode, { activity.mode = it }, Modifier.padding(horizontal = 22.dp), state)
-            key(activity.mode) {
-                val entry = remember { Animatable(0f) }
-                LaunchedEffect(entry) { entry.animateTo(1f, tween(175)) }
-                Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
-                    alpha = 0.75f + 0.25f * entry.value
-                    translationY = 6.dp.toPx() * (1f - entry.value)
-                }) {
-                    if (activity.mode == FocusMode.Hard) HardWorkspace(activity, state)
-                    else SoftWorkspace(activity, state)
+            // Notification intents can request either page even during a fling.
+            key(activity.navigationRequest) {
+                val pager = remember { PagerState(activity.mode.ordinal) { FocusMode.entries.size } }
+                val scope = rememberCoroutineScope()
+                val visibleMode = FocusMode.entries[pager.currentPage]
+                SideEffect { activity.mode = visibleMode }
+                ModeControl(visibleMode, { mode ->
+                    scope.launch { pager.animateScrollToPage(mode.ordinal, animationSpec = tween(255)) }
+                }, Modifier.padding(horizontal = 22.dp), state, pager)
+                HorizontalPager(
+                    state = pager,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    userScrollEnabled = !dialogOpen,
+                    key = { FocusMode.entries[it].name }
+                ) { page ->
+                    Box(Modifier.fillMaxSize().graphicsLayer {
+                        val distance = abs(pager.getOffsetDistanceInPages(page)).coerceAtMost(1f)
+                        alpha = 1f - 0.44f * distance
+                        scaleX = 1f - 0.035f * distance
+                        scaleY = scaleX
+                    }) {
+                        if (FocusMode.entries[page] == FocusMode.Hard) HardWorkspace(activity, state)
+                        else SoftWorkspace(activity, state)
+                    }
                 }
             }
         }
@@ -125,16 +142,21 @@ private fun WorkspaceHeader(modifier: Modifier = Modifier, onStatistics: () -> U
 
 @Composable
 internal fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifier: Modifier = Modifier,
-                         state: FocusSnapshot? = null) {
+                         state: FocusSnapshot? = null, pager: PagerState? = null) {
     val colors = MaterialTheme.colorScheme
     val now = SystemClock.elapsedRealtime()
     BoxWithConstraints(modifier.fillMaxWidth().background(colors.surfaceContainerHighest, RoundedCornerShape(16.dp))
         .padding(4.dp)) {
         val width = (maxWidth - 4.dp) / 2
-        val offset by animateDpAsState(if (mode == FocusMode.Hard) 0.dp else width + 4.dp,
-            animationSpec = tween(210), label = "mode position")
+        val offset = if (pager == null) animateDpAsState(if (mode == FocusMode.Hard) 0.dp else width + 4.dp,
+            animationSpec = tween(210), label = "mode position") else null
         Box(Modifier.matchParentSize()) {
-            Surface(Modifier.offset { IntOffset(offset.roundToPx(), 0) }.width(width).fillMaxHeight(), color = colors.surface,
+            Surface(Modifier.offset {
+                val dx = if (pager != null) (width + 4.dp) *
+                    (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                else requireNotNull(offset).value
+                IntOffset(dx.roundToPx(), 0)
+            }.width(width).fillMaxHeight(), color = colors.surface,
                 shape = RoundedCornerShape(12.dp), shadowElevation = 1.dp) {}
         }
         Row(Modifier.fillMaxWidth().selectableGroup().height(IntrinsicSize.Min),
