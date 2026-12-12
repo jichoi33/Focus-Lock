@@ -172,7 +172,6 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
     val minutes = total % 60
     val hourStep = DurationLabels.stepFor(hours)
     val minimumMinutes = if (hours == 0) 1 else 0
-    val rowHeight = with(LocalDensity.current) { (36.sp.toDp() + 12.dp).coerceAtLeast(48.dp) }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         TimerValue(durationLabel(total), size = 23, centered = true)
         Spacer(Modifier.height(8.dp))
@@ -183,29 +182,26 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
                 }
             }
         }
-        Box(Modifier.widthIn(max = 320.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Spacer(Modifier.fillMaxWidth().height(rowHeight).background(colors.primaryContainer, MaterialTheme.shapes.large))
-            Row(Modifier.fillMaxWidth()) {
-                NumberWheel("Hours", hourStep, 0..DurationLabels.stepFor(Rule.MAX_LOCK_MINUTES / 60),
-                    rowHeight, Modifier.weight(1f),
-                    format = { DurationLabels.hoursAt(it).toString().padStart(2, '0') }) { step ->
-                    val nextHours = DurationLabels.hoursAt(step)
-                    val nextMinutes = if (nextHours >= 24) 0 else minutes
-                    onChange(DurationInput.of((nextHours * 60 + nextMinutes).coerceAtLeast(1)))
+        WheelRow(Modifier.widthIn(max = 320.dp)) { rowHeight ->
+            NumberWheel("Hours", hourStep, 0..DurationLabels.stepFor(Rule.MAX_LOCK_MINUTES / 60),
+                rowHeight, Modifier.weight(1f),
+                format = { DurationLabels.hoursAt(it).toString().padStart(2, '0') }) { step ->
+                val nextHours = DurationLabels.hoursAt(step)
+                val nextMinutes = if (nextHours >= 24) 0 else minutes
+                onChange(DurationInput.of((nextHours * 60 + nextMinutes).coerceAtLeast(1)))
+            }
+            // Preserve both columns when the next hour value jumps from 24 to 48.
+            if (hours >= 24) {
+                Box(Modifier.weight(1f).height(rowHeight * 3).clearAndSetSemantics {
+                    contentDescription = "Minutes fixed at zero"
+                }, contentAlignment = Alignment.Center) {
+                    Text("00", style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
                 }
-                // Preserve both columns when the next hour value jumps from 24 to 48.
-                if (hours >= 24) {
-                    Box(Modifier.weight(1f).height(rowHeight * 3).clearAndSetSemantics {
-                        contentDescription = "Minutes fixed at zero"
-                    }, contentAlignment = Alignment.Center) {
-                        Text("00", style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
-                    }
-                } else key(minimumMinutes) {
-                    NumberWheel("Minutes", minutes, minimumMinutes..59, rowHeight,
-                        Modifier.weight(1f), format = { it.toString().padStart(2, '0') }) { next ->
-                        onChange(DurationInput.of(hours * 60 + next))
-                    }
+            } else key(minimumMinutes) {
+                NumberWheel("Minutes", minutes, minimumMinutes..59, rowHeight,
+                    Modifier.weight(1f), format = { it.toString().padStart(2, '0') }) { next ->
+                    onChange(DurationInput.of(hours * 60 + next))
                 }
             }
         }
@@ -216,6 +212,16 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
             else -> ""
         }
         Caption(hint)
+    }
+}
+
+@Composable
+internal fun WheelRow(modifier: Modifier = Modifier, content: @Composable RowScope.(Dp) -> Unit) {
+    val rowHeight = with(LocalDensity.current) { (36.sp.toDp() + 12.dp).coerceAtLeast(48.dp) }
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Spacer(Modifier.fillMaxWidth().height(rowHeight).background(
+            MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.large))
+        Row(Modifier.fillMaxWidth()) { content(rowHeight) }
     }
 }
 

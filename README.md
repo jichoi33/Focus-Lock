@@ -31,6 +31,8 @@
 
 Tap the timer or **Edit time** to scroll **Hours** and **Minutes**. Hard Lock defaults to **01:00:00** and Soft Lock to **24:00:00**. At **24:00:00**, minutes stay at **00** and the hours wheel advances in 24-hour steps up to **168:00:00**. Durations use hours, minutes and seconds throughout the app. For example, 31 hours and 5 minutes appear as **31:05:00**.
 
+For Hard Lock, tap **Start** to check the unlock time. If another schedule extends the lock, the confirmation shows the final unlock time. Tap **Lock now** to begin.
+
 To update without opening a browser, choose **Settings → Check for updates**, then **Download** and **Install**. If Android requires permission, choose **Allow installation**, grant it, then return and tap **Install**. Focus Lock rechecks the downloaded file after a screen rotation or permission change. You can also open the latest signed APK over your existing release. Android uses the app ID and signing certificate to decide whether it can install the update in place. Enable lock screen notifications if you want to see the Hard Lock countdown.
 
 ### Updating during a lock
@@ -74,7 +76,7 @@ Tap **Allowlist** or **Blocklist** above **Start** to edit the rules. If the blo
 Soft Lock automatically allows essential system functions, including recognized system Settings search and suggestion providers in Allowlist mode. Allowlist also recognizes dedicated system handlers for connectivity, accessibility, sound, display, security and keyboard settings, preinstalled Samsung Device Care (including RAM Plus), Samsung Capture, clipboard and biometric system tools, and dedicated Android sharing, ringtone, file, folder and photo pickers. Apps opened from these tools follow the normal app rules. Selecting Gemini in Allowlist allows its recognized Google-hosted screens, in-app menus, and supported screens opened from within Gemini. Opening the Google app separately follows the Google app rule.
 
 - **Apply** saves app and website selections immediately, even before you start a session. Pasting a page link previews the affected domain. A rule for `youtube.com/shorts` covers all of `youtube.com` and its subdomains in supported browsers.
-- During a session, **Tighten rules** lists the new restrictions for confirmation. Tap **Add time** to extend Soft Lock. Choose 1, 2, 3, 6, 8 or 12 hours, or 1, 2, 3, 4, 5 or 7 days. The default is **1 day** (24 hours). Check the new end time and confirm with **Add**. The timer keeps showing total hours, minutes and seconds. For example, adding 1 day with 07:00:00 left gives 31:00:00.
+- During a session, **Tighten rules** lists the new restrictions for confirmation. Tap **Add time** to extend Soft Lock. Scroll the wheel to choose 1, 2, 3, 6, 8 or 12 hours, or 1, 2, 3, 4, 5 or 7 days. The default is **1 day** (24 hours). The new end time appears below the wheel. Tap the button for your selection, then confirm with **Add**. The timer keeps showing total hours, minutes and seconds. For example, adding 1 day with 07:00:00 left gives 31:00:00.
 - Soft Lock returns to Home after blocking an app or website in a regular session. It retries once if the same blocked window stays in front.
 - If the accessibility service disconnects, the app shows **Blocking paused** and tries to notify you to reconnect. The countdown continues. Emergency breaks are unavailable while disconnected.
 

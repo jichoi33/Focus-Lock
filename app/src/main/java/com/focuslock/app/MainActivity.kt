@@ -65,7 +65,6 @@ internal data class Prompt(
 )
 
 internal data class HardStartReview(
-    val duration: String,
     val unlock: String?,
     val extension: String?,
     val updated: Boolean,
@@ -603,7 +602,7 @@ class MainActivity : ComponentActivity() {
             val name = it.rule.name.orEmpty().ifBlank { "A scheduled lock" }
             "$name extends this lock."
         }
-        hardStartReview = HardStartReview(durationLabel(minutes), unlock, extension, updated) {
+        hardStartReview = HardStartReview(unlock, extension, updated) {
             beginHard(minutes, test = false, reviewed = release)
         }
     }

@@ -50,8 +50,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
@@ -212,13 +213,17 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             dismiss()
             review.confirm()
         }, "Lock now", bottom = true) {
-            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TimerValue(review.duration, size = 36, centered = true)
-                if (review.updated) Caption("Unlock time changed.")
+            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(review.unlock ?: "No upcoming unlock shown",
-                    style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                review.extension?.let { Caption(it) }
+                    style = MaterialTheme.typography.titleLarge.copy(lineBreak = LineBreak.Heading),
+                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.primary)
+                if (review.updated) Caption("Unlock time changed.")
+                review.extension?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                }
             }
         }
     }
@@ -305,6 +310,7 @@ private fun SoftExtensionDialog(activity: MainActivity, state: FocusSnapshot, cl
         LaunchedEffect(Unit) { close() }
         return
     }
+    val choices = remember { SoftExtension.values() }
     var selected by remember { mutableStateOf(SoftExtension.DEFAULT) }
     val end = selected.newEnd(state.soft.timer.elapsedEnd)
     val clock by produceState(SessionClock(activity)) {
@@ -315,38 +321,16 @@ private fun SoftExtensionDialog(activity: MainActivity, state: FocusSnapshot, cl
     }
     FocusDialog("Add time", close, onConfirm = { activity.reviewSoftExtension(selected, sessionId) },
         confirmLabel = "Add ${selected.label}", bottom = true) {
-        Text(ClockLabels.deadline(clock.wall + (end - clock.elapsed), clock.wall, activity.use24Hour, "Ends"),
-            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
-            val cellWidth = 82.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-            val columns = when {
-                maxWidth >= cellWidth * 3 + 16.dp -> 3
-                maxWidth >= cellWidth * 2 + 8.dp -> 2
-                else -> 1
+        Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            WheelRow(Modifier.widthIn(max = 320.dp)) { rowHeight ->
+                NumberWheel("Time to add", selected.ordinal, choices.indices, rowHeight, Modifier.fillMaxWidth(),
+                    format = { choices[it].label }) { selected = choices[it] }
             }
-            val rows = remember(columns) { SoftExtension.values().toList().chunked(columns) }
-            val colors = MaterialTheme.colorScheme
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                rows.forEach { row ->
-                    if (row.first() == SoftExtension.ONE_DAY) Spacer(Modifier.height(0.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { choice ->
-                            val checked = choice == selected
-                            Surface(selected = checked, onClick = { selected = choice },
-                                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (checked) colors.primary else colors.surfaceContainerHighest,
-                                contentColor = if (checked) colors.onPrimary else colors.onSurface) {
-                                Box(Modifier.heightIn(min = 50.dp).padding(4.dp), contentAlignment = Alignment.Center) {
-                                    Text(choice.label, style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = if (checked) FontWeight.Bold else FontWeight.Medium)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            Text(ClockLabels.deadline(clock.wall + (end - clock.elapsed), clock.wall, activity.use24Hour, "Ends"),
+                style = MaterialTheme.typography.titleMedium.copy(lineBreak = LineBreak.Heading),
+                textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -882,23 +866,18 @@ private fun ScheduleTimeDialog(title: String, initial: Int, use24Hour: Boolean, 
         val hourOfDay = if (use24Hour) hour else hour % 12 + period * 12
         onTime(hourOfDay * 60 + minute)
     }, bottom = true) {
-        val rowHeight = with(LocalDensity.current) { (36.sp.toDp() + 12.dp).coerceAtLeast(48.dp) }
         Row(Modifier.fillMaxWidth()) {
             for (label in if (use24Hour) listOf("Hours", "Minutes") else listOf("Hours", "Minutes", "AM/PM")) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Caption(label) }
             }
         }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Spacer(Modifier.fillMaxWidth().height(rowHeight).background(
-                MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.large))
-            Row(Modifier.fillMaxWidth()) {
-                NumberWheel("Hours", hour, if (use24Hour) 0..23 else 1..12, rowHeight, Modifier.weight(1f),
-                    format = { if (use24Hour) it.toString().padStart(2, '0') else it.toString() }) { hour = it }
-                NumberWheel("Minutes", minute, 0..59, rowHeight, Modifier.weight(1f),
-                    format = { it.toString().padStart(2, '0') }) { minute = it }
-                if (!use24Hour) NumberWheel("AM/PM", period, 0..1, rowHeight, Modifier.weight(1f),
-                    format = { if (it == 0) "AM" else "PM" }) { period = it }
-            }
+        WheelRow { rowHeight ->
+            NumberWheel("Hours", hour, if (use24Hour) 0..23 else 1..12, rowHeight, Modifier.weight(1f),
+                format = { if (use24Hour) it.toString().padStart(2, '0') else it.toString() }) { hour = it }
+            NumberWheel("Minutes", minute, 0..59, rowHeight, Modifier.weight(1f),
+                format = { it.toString().padStart(2, '0') }) { minute = it }
+            if (!use24Hour) NumberWheel("AM/PM", period, 0..1, rowHeight, Modifier.weight(1f),
+                format = { if (it == 0) "AM" else "PM" }) { period = it }
         }
     }
 }
