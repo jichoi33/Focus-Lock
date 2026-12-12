@@ -87,9 +87,9 @@ Soft Lock automatically allows essential system functions, including recognized 
 
 ### Completion and statistics
 
-Open Focus Lock after a regular session or tap the completion notification. **Hard Lock** takes you up a mountain. **Soft Lock** grows a garden from a sprout. Each has eight illustrations and messages. The scene changes at **15 minutes**, **45 minutes**, **2 hours**, **6 hours**, **18 hours**, **48 hours** and **120 hours** of recorded time in that session. Emergency breaks don’t count. If both results are waiting, tap **Next** after Hard Lock to see Soft Lock with its own time.
+When a session ends, open Focus Lock or tap the completion notification. **Hard Lock** celebrates with fireworks over a mountain summit. **Soft Lock** shows butterflies and drifting petals around a flowering tree. Both say **You did it!** and show the recorded time, excluding emergency breaks. If both results are waiting, tap **Next** after Hard Lock to see Soft Lock with its own time.
 
-To try all 16 celebrations, open **Settings → Preview celebration**. Choose a mode and tap a picture to see the full animation and message. Swipe left or right to compare stages. **Done** or Back returns to the gallery. Previews use sample times and leave your locks, break allowance and statistics unchanged.
+Open **Settings → Preview celebration** to see the current mode with a sample time. Swipe left to compare the other mode. **Done** or Back returns to Settings. Previews leave your locks, breaks and statistics unchanged. Both scenes stay still when system animations are disabled.
 
 For Hard Lock, enable **Settings → Celebration on unlock** to see the result when you unlock within 12 hours of the session ending. On Android 10 and later, allow Focus Lock to display over other apps when prompted. If Android prevents the automatic launch, the notification and app still offer the celebration.
 
@@ -123,7 +123,7 @@ Use **JDK 17 or 21** and **Android SDK 35**. Open the project in Android Studio 
 
 Run the standalone Java regression tests with `bash tests/run.sh` on JDK 17 or later.
 
-The Android build uses the included WebP illustrations. To regenerate them after changing the artwork, install Node.js, Inkscape and ImageMagick 7, then run `node tools/completion-art.mjs`.
+The two celebration landscapes are bundled as WebP files. Jetpack Compose draws the animated effects on the device.
 
 On Windows, use `gradlew.bat`. APKs are generated under `app/build/outputs/apk/`. The release build produces an unsigned APK. The application ID is `com.focuslock.app.preview18`.
 

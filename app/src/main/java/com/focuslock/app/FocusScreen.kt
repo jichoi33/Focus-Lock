@@ -44,6 +44,7 @@ internal fun FocusWorkspace(activity: MainActivity) {
         activity.prompt != null || activity.hardStartReview != null
     val result = activity.completion?.takeUnless { hardActive || state.keyguardLocked }
     if (result != null && !dialogOpen) {
+        CelebrationBars(activity)
         val done = { activity.dismissCompletion(result) }
         BackHandler(onBack = done)
         CompletionScreen(result, done)
@@ -51,6 +52,7 @@ internal fun FocusWorkspace(activity: MainActivity) {
     }
     // Real results take priority. The preview has no access to the completion store.
     if (preview && !dialogOpen && !hardActive && !state.keyguardLocked) {
+        CelebrationBars(activity)
         CelebrationPreview(activity.mode) { activity.sheet = "settings" }
         return
     }
@@ -85,6 +87,7 @@ internal fun FocusWorkspace(activity: MainActivity) {
             Dialog(onDismissRequest = done,
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
             ) {
+                CelebrationBars(activity)
                 CompletionScreen(result, done)
             }
         }
@@ -106,7 +109,7 @@ private fun WorkspaceHeader(modifier: Modifier = Modifier, onStatistics: () -> U
 }
 
 @Composable
-internal fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifier: Modifier = Modifier) {
+private fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier.fillMaxWidth().background(colors.surfaceContainerHighest, RoundedCornerShape(15.dp))

@@ -1,9 +1,5 @@
 package com.focuslock.app
 
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.res.imageResource
-import androidx.compose.ui.graphics.drawscope.withTransform
 import android.media.AudioAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -27,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -126,29 +121,6 @@ internal fun GroupCard(modifier: Modifier = Modifier, content: @Composable Colum
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outlineVariant)
     ) { Column(content = content) }
-}
-
-@Composable
-internal fun Modifier.focusRainbow(phase: State<Float>?): Modifier {
-    val swirl = ImageBitmap.imageResource(R.drawable.focus_rainbow)
-    val backdrop = MaterialTheme.colorScheme.surface
-    return drawWithCache {
-        val wash = Brush.radialGradient(listOf(backdrop.copy(alpha = .7f), backdrop.copy(alpha = 0f)),
-            radius = size.minDimension.coerceAtLeast(1f) * .66f)
-        // The viewport fits inside the texture's inscribed circle at every angle.
-        val scaleX = size.width * 1.45f / swirl.width
-        val scaleY = size.height * 1.45f / swirl.height
-        onDrawBehind {
-            withTransform({
-                translate(center.x, center.y)
-                scale(scaleX, scaleY, Offset.Zero)
-                rotate((phase?.value ?: 0f) * 360f, Offset.Zero)
-            }) {
-                drawImage(swirl, topLeft = Offset(-swirl.width / 2f, -swirl.height / 2f))
-            }
-            drawRect(wash)
-        }
-    }
 }
 
 @Composable

@@ -2,36 +2,33 @@ package com.focuslock.app;
 
 import android.content.Context;
 import android.os.SystemClock;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import static com.focuslock.app.Rule.MINUTE;
 import static com.focuslock.app.SessionCompletion.HARD;
 import static com.focuslock.app.SessionCompletion.SOFT;
 
 public final class CompletionTest {
     public static void main(String[] args) {
-        int[] minutes = {0, 15, 45, 120, 360, 1080, 2880, 7200};
-        Set<String> messages = new HashSet<>();
-        check(CompletionStage.values().length == minutes.length, "stage count");
-        for (int i = 0; i < minutes.length; i++) {
-            long boundary = minutes[i] * MINUTE;
-            CompletionStage stage = CompletionStage.forTime(boundary);
-            check(stage.ordinal() == i, "stage at " + minutes[i]);
-            long sample = stage.previewMillis();
-            check(sample == (i == 0 ? 5 * MINUTE : boundary), "sample time for " + stage);
-            check(CompletionStage.forTime(sample) == stage, "preview selects its own stage");
-            check(sample <= Rule.MAX_LOCK_MINUTES * MINUTE, "sample fits the timer");
-            check(CompletionStage.forTime(boundary - 1).ordinal() == Math.max(0, i - 1), "just before threshold");
-            for (boolean soft : new boolean[]{false, true}) {
-                check(messages.add(stage.message(soft)), "distinct messages for every mode and stage");
-            }
-        }
-        check(CompletionStage.forTime(60 * MINUTE - 500) == CompletionStage.FORTY_FIVE_MINUTES, "one hour");
-        check(CompletionStage.forTime(1440 * MINUTE - 500) == CompletionStage.EIGHTEEN_HOURS, "one day");
-        check(CompletionStage.forTime(300L * 60 * MINUTE) == CompletionStage.FIVE_DAYS, "extended session");
         pendingPair();
-        System.out.println("Celebration thresholds, previews, messages, independent results and dismissal passed");
+        // Durations at either end of the timer range still use the exact recorded time.
+        for (int minutes : new int[]{1, 15, 60, 24 * 60, 120 * 60, Rule.MAX_LOCK_MINUTES}) {
+            singleResult(minutes * MINUTE);
+        }
+        System.out.println("Independent completion times, breaks, notification retention and dismissal passed");
+    }
+
+    private static void singleResult(long duration) {
+        Context context = new Context();
+        SystemClock.now = 0;
+        SessionClock start = new SessionClock(context);
+        SessionCompletion results = new SessionCompletion(context);
+        new FocusHistory(context, true).sample(0, duration, Map.of("soft", duration));
+        SystemClock.now = duration;
+        results.checkSoft(new SessionClock(context), start.wall + duration, duration, start.boot, "soft", false);
+        check(results.pending() == SOFT && LockNotifications.modes == SOFT, "one Soft Lock result");
+        check(results.protectedMillis(SOFT) == duration, "recorded time " + duration);
+        results.dismiss(SOFT);
+        check(results.pending() == 0 && LockNotifications.modes == 0, "clear single result");
     }
 
     private static void pendingPair() {
@@ -67,8 +64,6 @@ public final class CompletionTest {
         check(results.autoOpenRemaining(end) == 0, "clear only hard auto-open");
         check(results.pending() == SOFT && LockNotifications.modes == SOFT, "soft still available");
         check(results.protectedMillis(SOFT) == 43 * MINUTE, "exclude break");
-        check(CompletionStage.forTime(results.protectedMillis(SOFT)) == CompletionStage.QUARTER_HOUR,
-                "use recorded time for award");
         results.dismiss(SOFT);
         results.checkSoft(end, start.wall + softEnd, softEnd, start.boot, "id", true);
         check(results.pending() == 0 && LockNotifications.modes == 0, "no duplicate after Done");
