@@ -121,10 +121,18 @@ final class FocusHistory {
     long sessions(LocalDate date) { return prefs.getLong("sessions/" + date, 0); }
     long breaks(LocalDate date) { return prefs.getLong("breaks/" + date, 0); }
 
+    void observe(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener);
+    }
+
+    void unobserve(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener);
+    }
+
     Set<LocalDate> recordedDates() {
         Set<LocalDate> dates = new java.util.TreeSet<>();
         for (String key : prefs.getAll().keySet()) {
-            if (key.startsWith("time/") || key.startsWith("sessions/") || key.startsWith("breaks/")) {
+            if (HistoryWindow.isDailyKey(key)) {
                 dates.add(LocalDate.parse(key.substring(key.indexOf('/') + 1)));
             }
         }

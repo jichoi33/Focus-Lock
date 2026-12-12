@@ -85,6 +85,8 @@ class MainActivity : ComponentActivity() {
     private var setupAction: SetupAction? = null
     private var setupPermission: SetupPermission? = null
     private var checkingApps: Job? = null
+    internal val statistics: StatisticsViewModel by viewModels()
+    internal val appPicker = AppPickerCache()
     internal val softEditor: SoftLockViewModel by viewModels()
     internal val hardEditor: HardLockViewModel by viewModels()
     internal var diagnosticsOrigin = Sheet.Settings
@@ -189,6 +191,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         unregisterReceiver(unlocked)
+        appPicker.clear()
         super.onStop()
     }
 

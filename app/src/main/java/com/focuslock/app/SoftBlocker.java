@@ -106,8 +106,13 @@ public final class SoftBlocker extends AccessibilityService {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable update = this::checkWindow;
+    // A single preferences transaction may change the deadline and both sets.
+    private final Runnable reloadSession = this::reload;
     private final SharedPreferences.OnSharedPreferenceChangeListener changed = (prefs, key) -> {
-        if ("end_elapsed".equals(key) || "end".equals(key) || "apps".equals(key) || "sites".equals(key)) reload();
+        if ("end_elapsed".equals(key) || "end".equals(key) || "apps".equals(key) || "sites".equals(key)) {
+            handler.removeCallbacks(reloadSession);
+            handler.post(reloadSession);
+        }
     };
     private SoftStore store;
     private FocusHistory history;
@@ -225,6 +230,7 @@ public final class SoftBlocker extends AccessibilityService {
     }
 
     private void reload() {
+        handler.removeCallbacks(reloadSession);
         store.checkCompletion(new SessionClock(this), completion);
         if (test != null && !test.active(SystemClock.elapsedRealtime())) test = null;
         session = test == null ? store.read() : test;
@@ -233,6 +239,13 @@ public final class SoftBlocker extends AccessibilityService {
         if (!currentSession.equals(sessionKey) || !awaitingSoftExpiry) stopLiveDiagnostics();
         if (!currentSession.equals(sessionKey) || !geminiSelected()) geminiWindows.clear();
         sessionKey = currentSession;
+        if (!session.active(SystemClock.elapsedRealtime())) {
+            handler.removeCallbacks(update);
+            queued = false;
+            updateNotice();
+            checkWindow();
+            return;
+        }
         essentials = AppCatalog.automatic(this, session.allowlist);
         if (geminiSelected()) {
             launchers = AppCatalog.homeApps(getPackageManager());

@@ -10,6 +10,6 @@ for suite in RuleTest LockPreviewTest BlockRulesTest BrowserNavigationTest Timed
 done
 
 # Use the Android stand-ins only for the session-state suite.
-javac --release 17 -cp "$classes" -d "$classes" "$src"/{FocusHistory,EmergencyBreaks,SessionCompletion,SoftStore}.java tests/session/*.java
+javac --release 17 -cp "$classes" -d "$classes" "$src"/{HistoryWindow,FocusHistory,EmergencyBreaks,SessionCompletion,SoftStore}.java tests/session/*.java
 java -cp "$classes" com.focuslock.app.SoftSessionTest
 java -cp "$classes" com.focuslock.app.CompletionTest

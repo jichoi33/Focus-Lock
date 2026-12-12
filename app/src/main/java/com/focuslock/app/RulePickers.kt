@@ -5,8 +5,6 @@
 
 package com.focuslock.app
 
-import android.util.LruCache
-import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.Image
@@ -44,7 +42,7 @@ internal fun LoadApps(activity: MainActivity, title: String, close: () -> Unit,
                      selected: Set<String>, allowlist: Boolean,
                      content: @Composable (List<AppCatalog.Entry>) -> Unit) {
     val apps by produceState<List<AppCatalog.Entry>?>(null, activity, selected, allowlist) {
-        value = withContext(Dispatchers.IO) { AppCatalog.choices(activity, selected, allowlist) }
+        value = activity.appPicker.choices(activity, selected, allowlist)
     }
     val loaded = apps
     if (loaded == null) FocusDialog(title, close) {
@@ -102,7 +100,7 @@ internal fun AppPickerDialog(
         save = { ArrayList(it) }, restore = { it.toSet() }
     )) { mutableStateOf(initialSelection) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
-    val iconCache = remember(activity) { LruCache<String, ImageBitmap>(96) }
+    val iconCache = activity.appPicker.icons
     val requestClose = { if (selection == initialSelection) close() else confirmDiscard = true }
     var selectedOnly by rememberSaveable { mutableStateOf(false) }
     var allQuery by rememberSaveable { mutableStateOf("") }

@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
@@ -34,30 +33,13 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.material3.LinearProgressIndicator
+import com.focuslock.app.HistoryWindow.Day as DayStats
 
 private val dayLabel = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
 private val dateLabel = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
-
-private data class DayStats(val date: LocalDate, val millis: Long, val sessions: Long, val breaks: Long)
-
-private data class StatsReport(
-    val protectedMillis: Long,
-    val sessions: Long,
-    val breaks: Long,
-    val activeDays: Int,
-    val days: List<DayStats> = emptyList()
-)
-
-private fun readStats(history: FocusHistory, allTime: Boolean): StatsReport {
-    val today = LocalDate.now()
-    val dates = if (allTime) history.recordedDates().sorted() else (6L downTo 0L).map(today::minusDays)
-    val days = dates.map { date ->
-        DayStats(date, history.protectedMillis(date), history.sessions(date), history.breaks(date))
-    }
-    return StatsReport(days.sumOf { it.millis }, days.sumOf { it.sessions },
-        days.sumOf { it.breaks }, days.count { it.millis > 0 }, days)
-}
 
 private fun focusTime(millis: Long): String = DurationLabels.elapsed(millis)
 
@@ -65,16 +47,13 @@ private fun focusTime(millis: Long): String = DurationLabels.elapsed(millis)
 internal fun StatisticsDialog(activity: MainActivity, initialMode: FocusMode, close: () -> Unit) {
     // Comparing modes here must not switch the home tab or reset the time period.
     var mode by rememberSaveable { mutableStateOf(initialMode) }
-    val history = remember(activity, mode) { FocusHistory(activity, mode == FocusMode.Soft) }
     var allTime by rememberSaveable { mutableStateOf(false) }
     var historyOpen by rememberSaveable(mode) { mutableStateOf(false) }
     var shown by rememberSaveable(mode, allTime) { mutableIntStateOf(14) }
-    val report by key(history, allTime) {
-        val initial = remember { readStats(history, allTime) }
-        produceState(initial) {
-            while (true) {
-                value = readStats(history, allTime)
-                delay(5_000)
+    val current by key(mode, allTime) {
+        produceState<HistoryWindow.Report?>(null) {
+            activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                activity.statistics.reports(mode, allTime).collect { value = it }
             }
         }
     }
@@ -89,7 +68,10 @@ internal fun StatisticsDialog(activity: MainActivity, initialMode: FocusMode, cl
                 FilterChip(selected = !allTime, onClick = { allTime = false }, label = { Text("Last 7 days") })
                 FilterChip(selected = allTime, onClick = { allTime = true }, label = { Text("All time") })
             }
-            if (report.protectedMillis == 0L && report.sessions == 0L && report.breaks == 0L) {
+            val report = current
+            if (report == null) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 28.dp))
+            } else if (report.protectedMillis == 0L && report.sessions == 0L && report.breaks == 0L) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Symbol("Chart", tint = MaterialTheme.colorScheme.primary)
@@ -98,7 +80,7 @@ internal fun StatisticsDialog(activity: MainActivity, initialMode: FocusMode, cl
                 }
             } else {
                 val first = report.days.first().date
-                val periodDays = if (allTime) (LocalDate.now().toEpochDay() - first.toEpochDay() + 1).coerceAtLeast(1) else 7L
+                val periodDays = if (allTime) (report.today.toEpochDay() - first.toEpochDay() + 1).coerceAtLeast(1) else 7L
                 TimerCard {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Caption("Protected time")
