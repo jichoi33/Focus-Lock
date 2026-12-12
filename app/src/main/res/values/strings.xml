@@ -7,9 +7,9 @@
     <style name="AppTheme" parent="LightBase">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#1659CD</item>
-        <item name="android:windowBackground">#F3F4F8</item>
-        <item name="android:statusBarColor">#F3F4F8</item>
-        <item name="android:navigationBarColor">#F3F4F8</item>
+        <item name="android:windowBackground">#F7F9FD</item>
+        <item name="android:statusBarColor">#F7F9FD</item>
+        <item name="android:navigationBarColor">#F7F9FD</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

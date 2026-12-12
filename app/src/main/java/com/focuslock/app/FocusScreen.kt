@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.focuslock.app
 
 import android.os.SystemClock
@@ -16,9 +18,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
@@ -46,17 +52,13 @@ internal fun FocusWorkspace(activity: MainActivity) {
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 540.dp).fillMaxWidth().fillMaxHeight()) {
             WorkspaceHeader(
-                Modifier.padding(start = 24.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+                Modifier.padding(start = 22.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 onStatistics = { activity.sheet = "statistics" },
                 onSettings = { activity.sheet = "settings" }
             )
-            ModeControl(activity.mode, { activity.mode = it }, Modifier.padding(horizontal = 24.dp))
+            ModeControl(activity.mode, { activity.mode = it }, Modifier.padding(horizontal = 22.dp))
             key(activity.mode) {
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                        .padding(start = 24.dp, end = 24.dp, top = 19.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (activity.mode == FocusMode.Hard) HardWorkspace(activity, state)
                     else SoftWorkspace(activity, state)
                 }
@@ -82,10 +84,8 @@ private fun WorkspaceHeader(modifier: Modifier = Modifier, onStatistics: () -> U
         IconButton(onClick = onStatistics) {
             Symbol("Chart", "Statistics", tint = colors.onSurfaceVariant)
         }
-        Surface(shape = RoundedCornerShape(16.dp), color = colors.surface) {
-            IconButton(onClick = onSettings, modifier = Modifier.size(48.dp)) {
-                Symbol("Sliders", "Settings", tint = colors.onSurfaceVariant)
-            }
+        IconButton(onClick = onSettings) {
+            Symbol("Sliders", "Settings", tint = colors.onSurfaceVariant)
         }
     }
 }
@@ -110,21 +110,10 @@ private fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifier
                     contentAlignment = Alignment.Center
                 ) {
                     Text(item.label, style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                        color = if (selected) colors.primary else colors.onSurfaceVariant,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CardHeading(icon: String, title: String) {
-    val colors = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(43.dp).background(colors.primaryContainer, RoundedCornerShape(13.dp)),
-            contentAlignment = Alignment.Center) { Symbol(icon, tint = colors.primary) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
         }
     }
 }
@@ -152,36 +141,34 @@ private fun HardWorkspace(activity: MainActivity, state: FocusSnapshot) {
             else state.hardEndElapsed + (release.end - state.hard.activeEnd())
         val unlock = if (release.end == 0L) "No upcoming unlock shown"
             else ClockLabels.deadline(release.end, now, activity.use24Hour, "Unlocks")
-        RunningCard(title, countdownEnd, unlock, showCountdown = onlyTest || release.end != 0L) {
-            if (onlyTest) TextButton(onClick = { activity.hardAction(FocusService.END_TEST) }) { Text("End test") }
-            if (!state.hardEnforced && state.admin && state.secure) TextButton(onClick = activity::refreshHard) { Text("Activate") }
-            if (quick != null) {
-                fun extend(reviewed: Rule.Extension? = null) {
-                    val plan = FocusService.requestExtension(activity, quick.extensionToken(), reviewed)
-                    if (plan == null) {
-                        activity.refreshHard()
-                        return
+        RunningTimer(title, countdownEnd, unlock, showCountdown = onlyTest || release.end != 0L) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                if (onlyTest) TextButton(onClick = { activity.hardAction(FocusService.END_TEST) }) { Text("End test") }
+                if (!state.hardEnforced && state.admin && state.secure) TextButton(onClick = activity::refreshHard) { Text("Activate") }
+                if (quick != null) {
+                    fun extend(reviewed: Rule.Extension? = null) {
+                        val plan = FocusService.requestExtension(activity, quick.extensionToken(), reviewed)
+                        if (plan == null) {
+                            activity.refreshHard()
+                            return
+                        }
+                        val unlock = FocusService.unlockLabel(plan.unlock, System.currentTimeMillis(), ClockLabels.is24Hour(activity))
+                        activity.prompt = Prompt(unlock, "A scheduled lock follows without a break. Extend Hard Lock?", "Extend") {
+                            extend(plan)
+                        }
                     }
-                    val unlock = FocusService.unlockLabel(plan.unlock, System.currentTimeMillis(), ClockLabels.is24Hour(activity))
-                    activity.prompt = Prompt(unlock, "A scheduled lock follows without a break. Extend Hard Lock?", "Extend") {
-                        extend(plan)
-                    }
+                    TextButton(onClick = { extend() }) { Text(FocusService.EXTEND_LABEL) }
                 }
-                TextButton(onClick = { extend() }) { Text(FocusService.EXTEND_LABEL) }
             }
+            GroupCard { ActionRow("Schedules", icon = "Calendar", onClick = activity::openSchedules) }
         }
     } else {
         val needsSetup = !state.admin || !state.secure
-        SessionCard(activity.quickDuration, { activity.sheet = "duration" },
-            if (needsSetup) "Set up" else "Start", { activity.startHard() }) {
-            if (!state.soft.active(SystemClock.elapsedRealtime())) {
-                TextButton(onClick = { activity.startScheduleDraft(false) }) { Text("Schedule") }
-            }
-        }
-        if (needsSetup) TestShortcut { activity.startHard(test = true) }
+        SessionTimer(activity.quickDuration, { activity.sheet = "duration" },
+            if (needsSetup) "Set up" else "Start", { activity.startHard() },
+            "Schedules", "Calendar", activity::openSchedules,
+            test = if (needsSetup) ({ activity.startHard(test = true) }) else null)
     }
-
-    GroupCard { ActionRow("Schedules", onClick = activity::openSchedules) }
 }
 
 @Composable
@@ -195,14 +182,20 @@ internal fun ScheduleList(activity: MainActivity, state: FocusSnapshot, close: (
     val scheduled = state.rules.filterNot { it.quick() }.sortedWith(
         compareBy<Rule> { it.id !in activeIds }.thenBy { nextByRule[it.id]?.start ?: Long.MAX_VALUE }
     )
-    FocusDialog("Schedules", close, headerAction = {
-        if (changesAllowed) IconButton(onClick = { activity.startScheduleDraft(true) }) {
-            Symbol("Plus", "Add repeating schedule")
-        }
-    }) {
-        if (!changesAllowed) Caption("Editing available after Soft Lock ends.")
-        if (scheduled.isEmpty()) Caption("No schedules")
-        else Column(Modifier.weight(1f, fill = false).heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+    FocusDialog("Schedules", close) {
+        Column(Modifier.weight(1f, fill = false).heightIn(max = 540.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (changesAllowed) {
+                GroupCard {
+                    ActionRow("One-time lock", icon = "Clock") { activity.startScheduleDraft(false) }
+                    InsetDivider()
+                    ActionRow("Repeating lock", icon = "Repeat") { activity.startScheduleDraft(true) }
+                }
+            } else Caption("Editing available after Soft Lock ends.")
+            if (scheduled.isEmpty()) {
+                if (!changesAllowed) Caption("No schedules")
+                return@Column
+            }
             val hasCurrent = scheduled.any { it.id in activeIds }
             if (hasCurrent || nextByRule.isNotEmpty()) {
                 when {
@@ -223,35 +216,15 @@ internal fun ScheduleList(activity: MainActivity, state: FocusSnapshot, close: (
 }
 
 @Composable
-private fun TestShortcut(onTest: () -> Unit) {
-    TextButton(onClick = onTest, modifier = Modifier.fillMaxWidth()) { Text("Try a 1-minute test") }
-}
-
-@Composable
-private fun SessionCard(duration: DurationInput, edit: () -> Unit, label: String, start: () -> Unit,
-                        rules: (@Composable () -> Unit)? = null) {
-    TimerCard {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Edit duration", onClick = edit),
-                verticalAlignment = Alignment.CenterVertically) {
-                val total = duration.total
-                if (total == null) Text("Set time", Modifier.weight(1f))
-                else TimerValue(durationLabel(total), Modifier.weight(1f), size = 48)
-                Symbol("Chev", tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            rules?.invoke()
-        }
-        PrimaryButton(label, start)
-    }
-}
-
-@Composable
 private fun BreakRow(activity: MainActivity, state: FocusSnapshot) {
     val b = state.breaks
     if (!b.enabled || state.hardEnforced || b.until > SystemClock.elapsedRealtime()) return
     val left = b.remaining()
-    if (left > 0) GroupCard {
-        ActionRow("Emergency break", value = "$left left", icon = "Clock", onClick = activity::offerBreak)
+    if (left > 0) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+            ActionRow("Emergency break", value = "$left left", onClick = activity::offerBreak)
+        }
     } else Caption("Breaks refill at midnight")
 }
 
@@ -297,51 +270,32 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
         }
         val countdownEnd = if (paused) minOf(state.breaks.until, session.timer.elapsedEnd) else session.timer.elapsedEnd
         val detail = "Session ends with this break.".takeIf { paused && countdownEnd == session.timer.elapsedEnd }
-        RunningCard(title, countdownEnd, detail) {
+        RunningTimer(title, countdownEnd, detail) {
             when {
                 session.test -> PrimaryButton("End test", SoftBlocker::endTest)
                 !state.blockingConnected -> PrimaryButton("Reconnect", { activity.openSettings(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) })
-                paused -> TextButton(onClick = { activity.resumeSoft(state.softSessionId) }) { Text("Resume") }
-                else -> TextButton(onClick = { activity.sheet = "extend" }) { Text("Add time") }
-            }
-            if (!session.test && state.blockingConnected) {
-                var menuOpen by remember { mutableStateOf(false) }
-                Spacer(Modifier.weight(1f))
-                Box {
-                    IconButton(onClick = { menuOpen = true }) { Symbol("More", "Session options") }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        if (paused) DropdownMenuItem(text = { Text("Add time") }, onClick = {
-                            menuOpen = false
-                            activity.sheet = "extend"
-                        })
-                        DropdownMenuItem(text = { Text("Tighten rules") }, onClick = {
-                            menuOpen = false
-                            activity.openRuleTightening(state.softSessionId)
-                        })
+                else -> {
+                    if (paused) PrimaryButton("Resume", { activity.resumeSoft(state.softSessionId) })
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                        TextButton(onClick = { activity.sheet = "extend" }) { Text("Add time") }
+                        TextButton(onClick = { activity.openRuleTightening(state.softSessionId) }) { Text("Tighten rules") }
                     }
+                    BreakRow(activity, state)
                 }
             }
         }
-        if (!session.test && state.blockingConnected) BreakRow(activity, state)
     } else {
         val empty = !activity.allowlist && activity.blockedApps.isEmpty() && activity.blockedSites.isEmpty()
         val label = when {
             empty -> "Choose what to block"
-            !state.blockingConnected -> "Set up"
+            !state.blockingConnected -> "Connect Soft Lock"
             else -> "Start"
         }
-        SessionCard(activity.softDuration, { activity.sheet = "duration" }, label,
-            { if (empty) activity.sheet = "rules" else activity.startSoft() }) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Edit Soft Lock rules") { activity.sheet = "rules" }
-                .heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(if (activity.allowlist) "Allowlist" else "Blocklist", Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium)
-                Symbol("Chev", tint = MaterialTheme.colorScheme.outline)
-            }
-        }
-        if (!state.accessibility) TestShortcut { activity.startSoft(test = true) }
+        SessionTimer(activity.softDuration, { activity.sheet = "duration" }, label,
+            { if (empty) activity.sheet = "rules" else activity.startSoft() },
+            if (empty) null else if (activity.allowlist) "Allowlist" else "Blocklist",
+            "List", { activity.sheet = "rules" },
+            test = if (!state.accessibility) ({ activity.startSoft(test = true) }) else null)
     }
 }
 
@@ -366,6 +320,8 @@ internal fun SoftPolicyCard(allowlist: Boolean, select: (Boolean) -> Unit) {
 internal fun ActionRow(title: String, description: String? = null, value: String? = null, icon: String? = null,
     onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val stackValue = value != null && (LocalDensity.current.fontScale > 1.15f ||
+        LocalConfiguration.current.screenWidthDp < 360 || value.length > 14)
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 54.dp)
         .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -373,8 +329,9 @@ internal fun ActionRow(title: String, description: String? = null, value: String
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (description != null) Caption(description)
+            if (stackValue) Caption(value)
         }
-        if (value != null) Caption(value)
+        if (!stackValue && value != null) Caption(value)
         Symbol("Chev", tint = colors.outline)
     }
 }
@@ -395,7 +352,7 @@ internal fun InsetDivider() = HorizontalDivider(Modifier.padding(horizontal = 16
 // Size the entire clock once per digit count. Seconds can change without shifting the layout.
 @Composable
 internal fun TimerValue(clock: String, modifier: Modifier = Modifier,
-                        size: Int = 44, centered: Boolean = false) {
+                        size: Int = 44, centered: Boolean = false, accentSeconds: Boolean = false) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart) {
         val style = remember(clock.length, size, constraints.maxWidth, measurer) {
@@ -406,57 +363,37 @@ internal fun TimerValue(clock: String, modifier: Modifier = Modifier,
             val scale = (constraints.maxWidth.toFloat() / width).coerceIn(0.1f, 1f)
             base.copy(fontSize = (size * scale).sp, lineHeight = (size * 1.2f * scale).sp)
         }
-        Text(clock, style = style, maxLines = 1, softWrap = false)
-    }
-}
-
-@Composable
-private fun RunningCard(title: String?, end: Long, detail: String?, showCountdown: Boolean = true,
-                        actions: @Composable RowScope.() -> Unit) {
-    TimerCard {
-        if (title != null) CardHeading("Clock", title)
-        if (showCountdown) {
-            val time by produceState(initialValue = SystemClock.elapsedRealtime(), end) {
-                value = SystemClock.elapsedRealtime()
-                while (value < end) {
-                    delay(1_000)
-                    value = SystemClock.elapsedRealtime()
-                }
+        val secondsColor = MaterialTheme.colorScheme.secondary
+        val display = buildAnnotatedString {
+            append(clock)
+            if (accentSeconds) {
+                val tone = SpanStyle(color = secondsColor)
+                addStyle(tone, clock.length - 6, clock.length - 5)
+                addStyle(tone, clock.length - 3, clock.length)
             }
-            TimerValue(DurationLabels.remaining(end - time))
         }
-        detail?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
-        Row(verticalAlignment = Alignment.CenterVertically) { actions() }
+        Text(display, style = style, maxLines = 1, softWrap = false)
     }
 }
 
 @Preview(showBackground = true, widthDp = 412, heightDp = 780)
 @Composable
-private fun HomePreview() {
-    FocusTheme {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                WorkspaceHeader(onStatistics = {}, onSettings = {})
-                ModeControl(FocusMode.Hard, {})
-                SessionCard(DurationInput.of(DEFAULT_HARD_MINUTES), {}, "Start", {})
-                GroupCard { ActionRow("Schedules") {} }
-            }
-        }
-    }
-}
+private fun HomePreview() = WorkspacePreview(FocusMode.Hard)
 
-@Preview(showBackground = true, widthDp = 412, heightDp = 820)
+@Preview(showBackground = true, widthDp = 360, heightDp = 680)
 @Composable
-private fun AllowlistPreview() {
+private fun AllowlistPreview() = WorkspacePreview(FocusMode.Soft)
+
+@Composable
+private fun WorkspacePreview(mode: FocusMode) {
     FocusTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                WorkspaceHeader(onStatistics = {}, onSettings = {})
-                ModeControl(FocusMode.Soft, {})
-                SessionCard(DurationInput.of(Rule.DAY), {}, "Start", {}) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Text("Allowlist", style = MaterialTheme.typography.titleMedium)
-                }
+            Column(Modifier.fillMaxSize()) {
+                WorkspaceHeader(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), {}, {})
+                ModeControl(mode, {}, Modifier.padding(horizontal = 22.dp))
+                val hard = mode == FocusMode.Hard
+                SessionTimer(DurationInput.of(if (hard) DEFAULT_HARD_MINUTES else Rule.DAY),
+                    {}, "Start", {}, if (hard) "Schedules" else "Allowlist", if (hard) "Calendar" else "List", {})
             }
         }
     }

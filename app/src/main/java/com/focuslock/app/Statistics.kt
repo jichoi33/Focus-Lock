@@ -1,6 +1,14 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.focuslock.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,25 +74,22 @@ internal fun StatisticsDialog(activity: MainActivity, mode: FocusMode, close: ()
             }
         }
     }
-    FocusDialog("${mode.label} statistics", close) {
+    FocusDialog("${mode.label} statistics", close, bottom = true, sidePadding = 12.dp) {
         Column(
-            Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f, fill = false).heightIn(max = 610.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !allTime, onClick = { allTime = false }, label = { Text("Last 7 days") })
                 FilterChip(selected = allTime, onClick = { allTime = true }, label = { Text("All time") })
-            }
-            if (!allTime) {
-                Caption("${report.days.first().date.format(dateLabel)} – ${report.days.last().date.format(dateLabel)}")
             }
             TimerCard {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Caption("Protected time")
                     TimerValue(focusTime(report.protectedMillis), size = 32)
                 }
-                if (!allTime) FocusChart(report.days)
             }
+            if (!allTime) FocusChart(report.days)
             GroupCard {
                 val first = report.days.firstOrNull()?.date ?: LocalDate.now()
                 val periodDays = if (allTime) (LocalDate.now().toEpochDay() - first.toEpochDay() + 1).coerceAtLeast(1) else 7L
@@ -106,7 +111,7 @@ internal fun StatisticsDialog(activity: MainActivity, mode: FocusMode, close: ()
                     report.days.asReversed().take(shown).forEachIndexed { index, day ->
                         if (index > 0) InsetDivider()
                         StatRow(day.date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)),
-                            "${focusTime(day.millis)}\n${day.sessions} ${if (day.sessions == 1L) "session" else "sessions"}")
+                            "${focusTime(day.millis)}\n${day.sessionCount()}")
                     }
                 }
                 if (report.days.size > shown) androidx.compose.material3.TextButton(onClick = { shown += 14 }) { Text("Show earlier days") }
@@ -117,39 +122,73 @@ internal fun StatisticsDialog(activity: MainActivity, mode: FocusMode, close: ()
     }
 }
 
+private fun DayStats.sessionCount() = "$sessions " + if (sessions == 1L) "session" else "sessions"
+
 @Composable
 private fun FocusChart(days: List<DayStats>) {
     val peak = days.maxOf { it.millis }.coerceAtLeast(1)
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        days.forEach { day ->
-            val label = day.date.format(dayLabel)
-            Column(
-                Modifier.weight(1f).semantics(mergeDescendants = true) {
-                    contentDescription = "$label, ${focusTime(day.millis)}"
-                },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Box(Modifier.height(60.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                    val height = if (day.millis == 0L) 3.dp else (60 * day.millis.toFloat() / peak).dp.coerceAtLeast(5.dp)
-                    Box(Modifier.width(16.dp).height(height).background(
-                        if (day.millis == 0L) colors.outlineVariant else colors.primary, RoundedCornerShape(5.dp)
-                    ))
+    // Day identity survives the five-second refresh and never moves to another date at midnight.
+    var selectedDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    val detail = days.find { it.date.toEpochDay() == selectedDate }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth / days.size < 38.dp * LocalDensity.current.fontScale
+        Row(Modifier.fillMaxWidth()) {
+            days.forEach { day ->
+                val label = day.date.format(dayLabel)
+                val chosen = detail?.date == day.date
+                val shape = RoundedCornerShape(12.dp)
+                Column(Modifier.weight(1f).clip(shape)
+                    .background(if (chosen) colors.primaryContainer else colors.surface)
+                    .clickable(role = Role.Button, onClickLabel = if (chosen) "Hide details" else "Show day") {
+                        selectedDate = if (chosen) null else day.date.toEpochDay()
+                    }
+                    .semantics(mergeDescendants = true) {
+                        selected = chosen
+                        contentDescription = "${day.date.format(dateLabel)}, ${focusTime(day.millis)}, ${day.sessionCount()}"
+                    }.padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(Modifier.height(64.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                        val height = if (day.millis == 0L) 3.dp else
+                            (64 * day.millis.toFloat() / peak).dp.coerceAtLeast(5.dp)
+                        val color = when {
+                            day.millis == 0L -> colors.outlineVariant
+                            detail == null || chosen -> colors.primary
+                            else -> colors.secondary
+                        }
+                        Box(Modifier.width(if (chosen) 20.dp else 15.dp).height(height)
+                            .background(color, RoundedCornerShape(6.dp)))
+                    }
+                    Text(if (compact) day.date.dayOfMonth.toString() else label,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
+                        color = if (chosen) colors.primary else colors.onSurfaceVariant)
                 }
-                Caption(label)
             }
         }
     }
+    // Reuse the date line for a selection so the chart stays put when the user taps across it.
+    val summary = if (detail == null) {
+        "${days.first().date.format(dateLabel)} – ${days.last().date.format(dateLabel)}"
+    } else {
+        "${detail.date.format(dateLabel)}   ${focusTime(detail.millis)}   ${detail.sessionCount()}"
+    }
+    Text(summary, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium,
+        color = if (detail == null) colors.onSurfaceVariant else colors.primary,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 }
 
 @Composable
 private fun StatRow(label: String, value: String) {
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Text(value, style = MaterialTheme.typography.titleMedium)
+        Text(label, Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
+            style = MaterialTheme.typography.bodyMedium)
+        Text(value, Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.titleMedium)
     }
 }

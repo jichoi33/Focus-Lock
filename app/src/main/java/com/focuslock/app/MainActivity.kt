@@ -60,11 +60,13 @@ internal data class DurationInput(val hours: String = "0", val minutes: String =
 
 internal data class Prompt(
     val title: String, val text: String, val action: String,
+    val duration: String? = null,
     val cancel: () -> Unit = {}, val testDiagnostics: ((Boolean) -> Unit)? = null,
     val confirm: () -> Unit
 )
 
 internal data class HardStartReview(
+    val duration: String,
     val unlock: String?,
     val extension: String?,
     val updated: Boolean,
@@ -598,7 +600,7 @@ class MainActivity : ComponentActivity() {
             val name = it.rule.name.orEmpty().ifBlank { "A scheduled lock" }
             "$name extends this lock."
         }
-        hardStartReview = HardStartReview(unlock, extension, updated) {
+        hardStartReview = HardStartReview(durationLabel(minutes), unlock, extension, updated) {
             beginHard(minutes, test = false, reviewed = release)
         }
     }
@@ -702,14 +704,15 @@ class MainActivity : ComponentActivity() {
         val summary = buildList {
             add(when {
                 test -> "You can end the test early."
-                usingAllowlist && !hasApps -> "${durationLabel(minutes)} with essential apps only."
-                usingAllowlist -> "${durationLabel(minutes)} in Allowlist mode."
-                else -> "${durationLabel(minutes)} in Blocklist mode."
+                usingAllowlist && !hasApps -> "Essential apps only."
+                usingAllowlist -> "Allowlist"
+                else -> "Blocklist"
             })
             addAll(warnings)
         }.joinToString("\n")
         prompt = Prompt(if (test) "Start 1-minute test?" else "Start Soft Lock?", summary,
             if (test) "Start test" else "Start",
+            duration = if (test) null else durationLabel(minutes),
             cancel = { pendingSoftTest = false },
             testDiagnostics = if (test) ({ enabled -> diagnostics = enabled }) else null) {
             if (!requireSoftConnection(test)) return@Prompt
@@ -757,7 +760,7 @@ class MainActivity : ComponentActivity() {
         }
         val reviewed = deadline(clock)
         val amount = durationLabel(minutes)
-        prompt = Prompt("Extend Soft Lock?", "$reviewed.", "Add $amount") {
+        prompt = Prompt("Extend Soft Lock?", "$reviewed.", "Add", duration = "+$amount") {
             if (deadline(SessionClock(this)) != reviewed) reviewSoftExtension(duration, sessionId)
             else if (!softStore.extend(minutes, sessionId, session.timer.elapsedEnd)) {
                 notify("The session ended or changed. Check the current timer.")
@@ -883,7 +886,6 @@ class MainActivity : ComponentActivity() {
 
     internal fun startScheduleDraft(repeating: Boolean) {
         if (!requireScheduleChanges()) return
-        if (!repeating) sheet = null
         schedule = Rule().apply {
             from = ZonedDateTime.now().plusHours(1).withSecond(0).withNano(0).toInstant().toEpochMilli()
             to = from + (quickDuration.total ?: DEFAULT_HARD_MINUTES) * Rule.MINUTE
@@ -977,4 +979,3 @@ class MainActivity : ComponentActivity() {
     private fun invalidDuration() = notify("Choose a duration from 1 minute to ${Rule.MAX_LOCK_MINUTES / 60} hours.")
     internal fun notify(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
-

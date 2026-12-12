@@ -926,10 +926,10 @@ public final class SoftBlocker extends AccessibilityService {
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             content.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
-            heading = addText(28, 16);
+            heading = addText(30, 16);
             heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-            deadline = addText(18, 6);
+            deadline = addText(16, 8);
             deadline.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             detail = addText(15, 8);
 
@@ -950,8 +950,8 @@ public final class SoftBlocker extends AccessibilityService {
         void updateAppearance(Configuration configuration) {
             boolean dark = (configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
-            setBackgroundColor(dark ? 0xff11141b : 0xfff3f4f8);
-            heading.setTextColor(dark ? 0xfff1f4fb : 0xff171b25);
+            setBackgroundColor(dark ? 0xff10151f : 0xfff7f9fd);
+            heading.setTextColor(dark ? 0xffecf2ff : 0xff142038);
             deadline.setTextColor(dark ? 0xffa9c7ff : 0xff173f87);
             detail.setTextColor(dark ? 0xffbbc4d5 : 0xff555e70);
             GradientDrawable shape = new GradientDrawable();

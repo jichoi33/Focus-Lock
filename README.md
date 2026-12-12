@@ -29,7 +29,7 @@
 3. Open Focus Lock, choose a mode, and follow the permission prompts. If Android blocks the Soft Lock service for a sideloaded app, open Focus Lock's Android **App info** screen and choose **Allow restricted settings** from the menu.
 4. Choose **Settings → 1-minute test** from the mode you want to try. For Hard Lock, wake the screen and expand the lock screen notification to find **End test**. For Soft Lock, choose an app or website if the Blocklist is empty. After setup, confirm **Start test**. You can end the test in the app or on the block screen.
 
-Tap the duration to scroll **Hours** and **Minutes**. Hard Lock defaults to **01:00:00** and Soft Lock to **24:00:00**. Above 24 hours, the wheel advances in 24-hour steps up to **168:00:00**. Durations use hours, minutes and seconds throughout the app. For example, 31 hours and 5 minutes appear as **31:05:00**.
+Tap the timer or **Edit time** to scroll **Hours** and **Minutes**. Hard Lock defaults to **01:00:00** and Soft Lock to **24:00:00**. At **24:00:00**, minutes stay at **00** and the hours wheel advances in 24-hour steps up to **168:00:00**. Durations use hours, minutes and seconds throughout the app. For example, 31 hours and 5 minutes appear as **31:05:00**.
 
 To update without opening a browser, choose **Settings → Check for updates**, then **Download** and **Install**. If Android requires permission, choose **Allow installation**, grant it, then return and tap **Install**. Focus Lock rechecks the downloaded file after a screen rotation or permission change. You can also open the latest signed APK over your existing release. Android uses the app ID and signing certificate to decide whether it can install the update in place. Enable lock screen notifications if you want to see the Hard Lock countdown.
 
@@ -41,7 +41,7 @@ On a managed device or work profile, Focus Lock can block its own uninstall duri
 
 ## How repeating Hard Locks work
 
-Open **Schedules** and tap **+** to add a repeating lock. To schedule a single lock, choose **Schedule** on the Hard Lock home screen.
+Open **Hard Lock → Schedules** and choose **One-time lock** or **Repeating lock**. For a repeating lock, follow these steps.
 
 1. Choose **Every day**, **Weekdays**, **Weekends**, or **Custom**. For a custom schedule, select the days on which the lock **starts**.
 2. Set the start and end times. Times follow your device’s 12-hour or 24-hour setting.
@@ -67,12 +67,14 @@ Open **Emergency break** in the app or expanded notification. Check the availabl
 
 ### Soft Lock rules
 
+Tap **Allowlist** or **Blocklist** above **Start** to edit the rules. If the blocklist is empty, tap **Choose what to block**.
+
 **Allowed apps** shows apps with launcher icons and omits automatically allowed system tools. In **Selected**, you can remove saved choices that are no longer installed. **Deselect all** clears those choices too. During a search, only matching results change.
 
 Soft Lock automatically allows essential system functions, including recognized system Settings search and suggestion providers in Allowlist mode. Allowlist also recognizes dedicated system handlers for connectivity, accessibility, sound, display, security and keyboard settings, preinstalled Samsung Device Care (including RAM Plus), Samsung Capture, clipboard and biometric system tools, and dedicated Android sharing, ringtone, file, folder and photo pickers. Apps opened from these tools follow the normal app rules. Selecting Gemini in Allowlist allows its recognized Google-hosted screens, in-app menus, and supported screens opened from within Gemini. Opening the Google app separately follows the Google app rule.
 
 - **Apply** saves app and website selections immediately, even before you start a session. Pasting a page link previews the affected domain. A rule for `youtube.com/shorts` covers all of `youtube.com` and its subdomains in supported browsers.
-- During a session, **Tighten rules** lists the new restrictions for confirmation. **Add time** previews the new end time as you scroll.
+- During a session, **Tighten rules** lists the new restrictions for confirmation. **Add time** previews the new end time as you scroll. Confirm the extra time and end time with **Add**.
 - Soft Lock returns to Home after blocking an app or website in a regular session. It retries once if the same blocked window stays in front.
 - If the accessibility service disconnects, the app shows **Blocking paused** and tries to notify you to reconnect. The countdown continues. Emergency breaks are unavailable while disconnected.
 
@@ -83,7 +85,7 @@ Soft Lock automatically allows essential system functions, including recognized 
 
 ### Completion and statistics
 
-Statistics exclude emergency breaks. If the phone sleeps through the end of a break, counting resumes from its scheduled end as long as the service stays connected. Open Focus Lock after a regular session to see the celebration, or tap the completion notification. For Hard Lock, enable **Settings → Celebration on unlock** to open it when you unlock within 12 hours of the session ending. On Android 10 and later, allow Focus Lock to display over other apps when prompted. If Android prevents the automatic launch, the notification and app still offer the celebration. Choose **Last 7 days** to see the date range or **All time** for lifetime totals. Both periods show daily protected time, sessions started, and average protected time per calendar day. One-minute tests are excluded from statistics.
+Statistics exclude emergency breaks. If the phone sleeps through the end of a break, counting resumes from its scheduled end as long as the service stays connected. Open Focus Lock after a regular session to see the celebration, or tap the completion notification. For Hard Lock, enable **Settings → Celebration on unlock** to open it when you unlock within 12 hours of the session ending. On Android 10 and later, allow Focus Lock to display over other apps when prompted. If Android prevents the automatic launch, the notification and app still offer the celebration. Choose **Last 7 days** to see the date range or **All time** for lifetime totals. Tap a bar in **Last 7 days** to see the date, protected time and number of sessions started that day. Tap it again to hide the details. Both periods show daily protected time, sessions started, and average protected time per calendar day. One-minute tests are excluded from statistics.
 
 <details>
 <summary>How Android permissions affect a lock</summary>
