@@ -38,13 +38,13 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun FocusWorkspace(activity: MainActivity) {
     val state = activity.snapshot ?: return
-    val completed = activity.completedModes
     val hardActive = state.hard.active.isNotEmpty() && state.admin && state.secure
     val dialogOpen = activity.sheet != null || activity.schedule != null || activity.prompt != null || activity.hardStartReview != null
-    val showCompletion = completed != 0 && !hardActive && !state.keyguardLocked
-    if (showCompletion && !dialogOpen) {
-        BackHandler(onBack = activity::dismissCompletion)
-        CompletionScreen(activity.completionMillis, activity::dismissCompletion)
+    val result = activity.completion?.takeUnless { hardActive || state.keyguardLocked }
+    if (result != null && !dialogOpen) {
+        val done = { activity.dismissCompletion(result) }
+        BackHandler(onBack = done)
+        CompletionScreen(result, done)
         return
     }
     val colors = MaterialTheme.colorScheme
@@ -66,12 +66,20 @@ internal fun FocusWorkspace(activity: MainActivity) {
         }
     }
     WorkspaceDialogs(activity, state)
-    if (showCompletion && activity.autoCelebration && completed and SessionCompletion.HARD != 0) {
-        Dialog(
-            onDismissRequest = activity::dismissCompletion,
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-        ) {
-            CompletionScreen(activity.completionMillis, activity::dismissCompletion)
+    // A Hard Lock celebration can open above an editor. Keep it open for the second
+    // result without discarding the draft underneath.
+    if (result != null && dialogOpen) {
+        var continuing by remember { mutableStateOf(false) }
+        if (continuing || (activity.autoCelebration && result.mode == SessionCompletion.HARD)) {
+            val done = {
+                continuing = result.hasNext
+                activity.dismissCompletion(result)
+            }
+            Dialog(onDismissRequest = done,
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+            ) {
+                CompletionScreen(result, done)
+            }
         }
     }
 }

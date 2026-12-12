@@ -4,12 +4,18 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
-// The subset used by FocusHistory and EmergencyBreaks. Edits are invisible until apply().
+// The subset used by session tests. Edits are invisible until apply().
 public final class SharedPreferences {
     private final Map<String, Object> data = new HashMap<>();
 
+    public interface OnSharedPreferenceChangeListener {}
+    public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener) {}
+    public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener) {}
+
     public Map<String, ?> getAll() { return new HashMap<>(data); }
     public boolean contains(String key) { return data.containsKey(key); }
+    public boolean getBoolean(String key, boolean fallback) { return (boolean) data.getOrDefault(key, fallback); }
+    public String getString(String key, String fallback) { return (String) data.getOrDefault(key, fallback); }
     public long getLong(String key, long fallback) { return (long) data.getOrDefault(key, fallback); }
     public int getInt(String key, int fallback) { return (int) data.getOrDefault(key, fallback); }
     @SuppressWarnings("unchecked")
@@ -20,6 +26,8 @@ public final class SharedPreferences {
     public Editor edit() { return new Editor(); }
     public final class Editor {
         private final Map<String, Object> changes = new HashMap<>();
+        public Editor putBoolean(String key, boolean value) { changes.put(key, value); return this; }
+        public Editor putString(String key, String value) { changes.put(key, value); return this; }
         public Editor putLong(String key, long value) { changes.put(key, value); return this; }
         public Editor putInt(String key, int value) { changes.put(key, value); return this; }
         public Editor putStringSet(String key, Set<String> value) { changes.put(key, Set.copyOf(value)); return this; }

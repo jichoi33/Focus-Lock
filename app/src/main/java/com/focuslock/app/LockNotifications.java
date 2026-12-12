@@ -142,9 +142,14 @@ final class LockNotifications {
         context.getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(COMPLETION_CHANNEL, "Session completion", NotificationManager.IMPORTANCE_LOW));
         boolean softOnly = modes == SessionCompletion.SOFT;
+        boolean both = modes == (SessionCompletion.HARD | SessionCompletion.SOFT);
+        String title = both ? "Both locks complete" : softOnly ? "Soft Lock complete" : "Hard Lock complete";
+        String message = both ? "Two results are ready." : CompletionStage.forTime(
+                new SessionCompletion(context).protectedMillis(modes)).message(softOnly);
         return new Notification.Builder(context, COMPLETION_CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Focus complete")
+                .setContentTitle(title)
+                .setContentText(message)
                 .setContentIntent(openApp(context, softOnly))
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true);

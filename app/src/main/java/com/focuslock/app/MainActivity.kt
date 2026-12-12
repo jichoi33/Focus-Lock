@@ -30,8 +30,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.time.ZoneId
@@ -149,9 +147,7 @@ class MainActivity : ComponentActivity() {
             update()
         }
     }
-    internal var completionMillis by mutableLongStateOf(0L)
-        private set
-    internal var completedModes by mutableIntStateOf(0)
+    internal var completion by mutableStateOf<CompletedLock?>(null)
         private set
     internal var mode by mutableStateOf(FocusMode.Soft)
     internal var quickDuration by mutableStateOf(DurationInput.of(DEFAULT_HARD_MINUTES))
@@ -397,15 +393,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateCompletion() {
-        completedModes = completionStore.pending()
-        completionMillis = when (completedModes) {
-            SessionCompletion.HARD, SessionCompletion.SOFT -> completionStore.protectedMillis(completedModes)
-            else -> 0L
+        val pending = completionStore.pending()
+        val mode = when {
+            pending and SessionCompletion.HARD != 0 -> SessionCompletion.HARD
+            pending and SessionCompletion.SOFT != 0 -> SessionCompletion.SOFT
+            else -> {
+                completion = null
+                return
+            }
         }
+        completion = CompletedLock(mode, completionStore.protectedMillis(mode), hasNext = pending != mode)
     }
 
-    internal fun dismissCompletion() {
-        completionStore.dismiss()
+    internal fun dismissCompletion(result: CompletedLock) {
+        if (completion != result) return
+        completionStore.dismiss(result.mode)
         updateCompletion()
     }
 

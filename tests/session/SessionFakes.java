@@ -53,3 +53,9 @@ final class SoftBlocker {
     static SoftStore.Session activeTest() { return null; }
     static void refreshBreak() {}
 }
+
+final class LockNotifications {
+    static int modes;
+    static void showCompletion(Context context, int pending) { modes = pending; }
+    static void hideCompletion(Context context) { modes = 0; }
+}

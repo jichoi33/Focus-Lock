@@ -85,7 +85,13 @@ Soft Lock automatically allows essential system functions, including recognized 
 
 ### Completion and statistics
 
-Statistics exclude emergency breaks. If the phone sleeps through the end of a break, counting resumes from its scheduled end as long as the service stays connected. Open Focus Lock after a regular session to see the celebration, or tap the completion notification. For Hard Lock, enable **Settings → Celebration on unlock** to open it when you unlock within 12 hours of the session ending. On Android 10 and later, allow Focus Lock to display over other apps when prompted. If Android prevents the automatic launch, the notification and app still offer the celebration. Choose **Last 7 days** to see the date range or **All time** for lifetime totals. Tap a bar in **Last 7 days** to see the date, protected time and number of sessions started that day. Tap it again to hide the details. Both periods show daily protected time, sessions started, and average protected time per calendar day. One-minute tests are excluded from statistics.
+Open Focus Lock after a regular session or tap the completion notification. **Hard Lock** takes you up a mountain. **Soft Lock** grows a garden from a sprout. Each has eight illustrations and messages. The scene changes at **15 minutes**, **45 minutes**, **2 hours**, **6 hours**, **18 hours**, **48 hours** and **120 hours** of recorded time in that session. Emergency breaks don’t count. If both results are waiting, tap **Next** after Hard Lock to see Soft Lock with its own time.
+
+For Hard Lock, enable **Settings → Celebration on unlock** to see the result when you unlock within 12 hours of the session ending. On Android 10 and later, allow Focus Lock to display over other apps when prompted. If Android prevents the automatic launch, the notification and app still offer the celebration.
+
+In **Statistics**, choose **Last 7 days** to see the date range or **All time** for lifetime totals. Both periods show daily protected time, sessions started and average protected time per calendar day. Tap a bar in **Last 7 days** to see the date, protected time and number of sessions started that day. Tap it again to hide the details.
+
+Statistics exclude one-minute tests and emergency breaks. If the phone sleeps through the end of a break, counting resumes from its scheduled end as long as the service stays connected.
 
 <details>
 <summary>How Android permissions affect a lock</summary>
@@ -112,6 +118,8 @@ Use **JDK 17 or 21** and **Android SDK 35**. Open the project in Android Studio 
 ```
 
 Run the standalone Java regression tests with `bash tests/run.sh` on JDK 17 or later.
+
+The Android build uses the included WebP illustrations. To regenerate them after changing the artwork, install Node.js, Inkscape and ImageMagick 7, then run `node tools/completion-art.mjs`.
 
 On Windows, use `gradlew.bat`. APKs are generated under `app/build/outputs/apk/`. The release build produces an unsigned APK. The application ID is `com.focuslock.app.preview18`.
 

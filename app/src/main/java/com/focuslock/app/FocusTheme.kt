@@ -1,12 +1,9 @@
 package com.focuslock.app
 
-import android.animation.ValueAnimator
-import androidx.compose.animation.core.*
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.platform.LocalInspectionMode
 import android.media.AudioAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -132,15 +129,9 @@ internal fun GroupCard(modifier: Modifier = Modifier, content: @Composable Colum
 }
 
 @Composable
-internal fun Modifier.focusRainbow(): Modifier {
+internal fun Modifier.focusRainbow(phase: State<Float>?): Modifier {
     val swirl = ImageBitmap.imageResource(R.drawable.focus_rainbow)
     val backdrop = MaterialTheme.colorScheme.surface
-    val motion = !LocalInspectionMode.current && ValueAnimator.areAnimatorsEnabled()
-    val angle = if (motion) rememberInfiniteTransition(label = "Rainbow swirl").animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing)),
-        label = "Color rotation"
-    ) else null
     return drawWithCache {
         val wash = Brush.radialGradient(listOf(backdrop.copy(alpha = .7f), backdrop.copy(alpha = 0f)),
             radius = size.minDimension.coerceAtLeast(1f) * .66f)
@@ -151,7 +142,7 @@ internal fun Modifier.focusRainbow(): Modifier {
             withTransform({
                 translate(center.x, center.y)
                 scale(scaleX, scaleY, Offset.Zero)
-                rotate(angle?.value ?: 0f, Offset.Zero)
+                rotate((phase?.value ?: 0f) * 360f, Offset.Zero)
             }) {
                 drawImage(swirl, topLeft = Offset(-swirl.width / 2f, -swirl.height / 2f))
             }
@@ -297,16 +288,6 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
 @Composable
 internal fun Caption(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-
-@Composable
-internal fun rainbowAccent(): Color =
-    if (isSystemInDarkTheme()) Color(0xFFF0BFD9) else Color(0xFF693C5B)
-
-@Composable
-internal fun rainbowButtonColors() = ButtonDefaults.buttonColors(
-    containerColor = rainbowAccent(),
-    contentColor = if (isSystemInDarkTheme()) Color(0xFF371F31) else Color.White
-)
 
 @Composable
 internal fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,

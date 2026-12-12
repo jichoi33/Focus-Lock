@@ -55,9 +55,19 @@ final class SessionCompletion {
         prefs.unregisterOnSharedPreferenceChangeListener(listener);
     }
 
-    void dismiss() {
-        prefs.edit().remove(PENDING).remove(HARD_RESULT).remove(SOFT_RESULT).remove(HARD_TIME).remove(SOFT_TIME).remove(HARD_AUTO_UNTIL).apply();
-        LockNotifications.hideCompletion(context);
+    // Acknowledge only the result the user saw. Both modes may have finished while locked.
+    void dismiss(int mode) {
+        int before = pending();
+        if ((mode != HARD && mode != SOFT) || (before & mode) == 0) return;
+        int remaining = before & ~mode;
+        SharedPreferences.Editor edit = prefs.edit();
+        if (mode == HARD) edit.remove(HARD_RESULT).remove(HARD_TIME).remove(HARD_AUTO_UNTIL);
+        else edit.remove(SOFT_RESULT).remove(SOFT_TIME);
+        if (remaining == 0) edit.remove(PENDING);
+        else edit.putInt(PENDING, remaining);
+        edit.apply();
+        if (remaining == 0) LockNotifications.hideCompletion(context);
+        else LockNotifications.showCompletion(context, remaining);
     }
 
     static boolean canOpenOnUnlock(Context context) {
