@@ -6,6 +6,12 @@
 package com.focuslock.app
 
 import android.os.Build
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.text.selection.SelectionContainer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.foundation.background
@@ -53,6 +59,26 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
     when (activity.sheet) {
         "updates" -> UpdateDialog(activity) { activity.sheet = "settings" }
         "settings" -> SettingsDialog(activity, state, close)
+        "test-report" -> {
+            val back = { activity.sheet = "settings" }
+            val report by produceState(SoftBlocker.testReport()) {
+                while (value != null) {
+                    delay(1000)
+                    value = SoftBlocker.testReport()
+                }
+                back()
+            }
+            FocusDialog("Test report", back, {
+                SoftBlocker.clearTestReport()
+                back()
+            }, "Clear report") {
+                Caption("Kept on this device for up to 11 minutes from the start of the test.")
+                SelectionContainer(Modifier.weight(1f, fill = false)) {
+                    Text(report.orEmpty(), Modifier.verticalScroll(rememberScrollState()),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         "accessibility-help" -> FocusDialog("Accessibility setup", { activity.sheet = "settings" },
             { activity.openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, true) }, "App info") {
             Caption("If the switch is unavailable, choose Allow restricted settings from the App info menu.")
@@ -74,7 +100,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
         "rules" -> FocusDialog("Rules", close) {
             Column(Modifier.heightIn(max = dialogBodyHeight()).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoftPolicyCard(activity.allowlist, { activity.allowlist = it })
+                SoftPolicyCard(activity.allowlist, { activity.allowlist = it; activity.saveSoftDraft() })
                 GroupCard {
                     ActionRow(if (activity.allowlist) "Allowed apps" else "Blocked apps") { activity.sheet = "apps" }
                     if (!activity.allowlist) {
@@ -90,12 +116,17 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
         "rule-options" -> FocusDialog("More options", { activity.sheet = "rules" }) {
             GroupCard {
                 if (activity.allowlist) {
-                    SwitchRow("Allow in-app browser tabs", activity.allowBrowserTabs, { activity.allowBrowserTabs = it })
+                    SwitchRow("Allow in-app browser tabs", activity.allowBrowserTabs, { activity.allowBrowserTabs = it; activity.saveSoftDraft() })
                     Caption("Supported tabs can open without allowing the full browser.", Modifier.padding(16.dp))
                 } else {
-                    SwitchRow("Block unreadable browsers", activity.strictSites, { activity.strictSites = it })
-                    if (activity.strictSites) {
-                        Caption("Samsung Internet still needs a readable address.", Modifier.padding(16.dp))
+                    SwitchRow("Block unreadable browsers", activity.strictSites, { activity.strictSites = it; activity.saveSoftDraft() })
+                    val samsungInternet by produceState(false, activity) {
+                        value = withContext(Dispatchers.IO) {
+                            runCatching { activity.packageManager.getApplicationInfo(BlockRules.SAMSUNG_INTERNET, 0) }.isSuccess
+                        }
+                    }
+                    if (activity.strictSites && samsungInternet) {
+                        Caption("Samsung Internet is checked only when its address is visible.", Modifier.padding(16.dp))
                     }
                 }
             }
@@ -118,21 +149,35 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             FocusDialog("Add time", close, onConfirm = { activity.reviewSoftExtension(duration, sessionId) }, confirmLabel = "Add time") {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     DurationFields(duration) { duration = it }
+                    val end = state.soft.timer.elapsedEnd + (duration.total ?: 0) * Rule.MINUTE
+                    val at by produceState(SessionClock(activity), end) {
+                        while (true) {
+                            value = SessionClock(activity)
+                            delay(Rule.MINUTE - value.wall % Rule.MINUTE)
+                        }
+                    }
+                    Text(ClockLabels.deadline(at.wall + (end - at.elapsed), at.wall, activity.use24Hour, "Ends"),
+                        Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally),
+                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
         "apps" -> {
             val allow = activity.allowlist
-            val entries = remember(activity) { AppCatalog.launchable(activity) }
+            val title = if (allow) "Allowed apps" else "Blocked apps"
             val selected = if (allow) activity.allowedApps else activity.blockedApps
-            AppPickerDialog(activity, if (allow) "Allowed apps" else "Blocked apps", entries, selected, allowBulkSelection = allow,
-                close = { activity.sheet = "rules" }) {
-                if (allow) activity.allowedApps = it else activity.blockedApps = it
-                activity.sheet = "rules"
+            val back = { activity.sheet = "rules" }
+            LoadApps(activity, title, back) { entries ->
+                AppPickerDialog(activity, title, entries, selected, allowBulkSelection = allow, close = back) {
+                    if (allow) activity.allowedApps = it else activity.blockedApps = it
+                    activity.saveSoftDraft()
+                    back()
+                }
             }
         }
         "sites" -> SitesDialog("Blocked websites", activity.blockedSites, close = { activity.sheet = "rules" }) {
             activity.blockedSites = it
+            activity.saveSoftDraft()
             activity.sheet = "rules"
         }
         "tighten", "tighten-apps", "tighten-sites" -> TightenRulesDialog(activity, state, close)
@@ -161,7 +206,16 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
         AlertDialog(
             onDismissRequest = cancel,
             title = { Text(prompt.title, style = MaterialTheme.typography.headlineSmall) },
-            text = { Text(prompt.text, style = MaterialTheme.typography.bodyMedium) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(prompt.text, style = MaterialTheme.typography.bodyMedium)
+                    prompt.testDiagnostics?.let { change ->
+                        var enabled by remember(prompt) { mutableStateOf(false) }
+                        SwitchRow("Test diagnostics", enabled, { enabled = it; change(it) })
+                        if (enabled) Caption("Records app IDs, window numbers and rule decisions. No screen text or URLs. See Settings → Test report. Clears 11 minutes after starting.")
+                    }
+                }
+            },
             confirmButton = { TextButton(onClick = { dismiss(); prompt.confirm() }) { Text(prompt.action) } },
             dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -226,6 +280,10 @@ private fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close: 
                         if (soft) activity.startSoft(test = true) else activity.startHard(test = true)
                     }
                 }
+                if (SoftBlocker.testReport() != null) {
+                    InsetDivider()
+                    ActionRow("Test report") { activity.sheet = "test-report" }
+                }
                 if (!state.accessibility && Build.VERSION.SDK_INT >= 33 && soft) {
                     InsetDivider()
                     ActionRow("Accessibility setup help") { activity.sheet = "accessibility-help" }
@@ -287,25 +345,39 @@ private fun TightenRulesDialog(activity: MainActivity, state: FocusSnapshot, clo
             PrimaryButton("Done", close)
         }
         "tighten-apps" -> {
-            val entries = remember(activity, session.apps, session.allowlist) {
-                val installed = AppCatalog.launchable(activity)
-                if (session.allowlist) {
-                    val byId = installed.associateBy { it.id }
-                    session.apps.map { byId[it] ?: AppCatalog.Entry(it, it) }.sortedBy { it.label.lowercase() }
-                } else installed.filter { it.id !in session.apps }
-            }
             val title = if (session.allowlist) "Remove allowed apps" else "Add blocked apps"
-            AppPickerDialog(activity, title, entries, emptySet(), close = back,
-                action = if (session.allowlist) "Remove" else "Add") {
-                activity.tightenSoft(sessionId, session.allowlist, apps = it)
+            LoadApps(activity, title, back) { installed ->
+                val entries = remember(installed, session.apps, session.allowlist) {
+                    if (session.allowlist) {
+                        val byId = installed.associateBy { it.id }
+                        session.apps.map { byId[it] ?: AppCatalog.Entry(it, it) }.sortedBy { it.label.lowercase() }
+                    } else installed.filter { it.id !in session.apps }
+                }
+                AppPickerDialog(activity, title, entries, emptySet(), close = back,
+                    action = if (session.allowlist) "Remove" else "Add") {
+                    activity.reviewTightening(sessionId, session.allowlist, apps = it,
+                        labels = entries.associate { entry -> entry.id to entry.label })
+                }
             }
         }
         "tighten-sites" -> if (!session.allowlist) {
             SitesDialog("Add blocked websites", emptySet(), close = back, action = "Add websites") {
-                activity.tightenSoft(sessionId, allowlist = false, sites = it)
+                activity.reviewTightening(sessionId, allowlist = false, sites = it)
             }
         }
     }
+}
+
+@Composable
+private fun LoadApps(activity: MainActivity, title: String, close: () -> Unit,
+                     content: @Composable (List<AppCatalog.Entry>) -> Unit) {
+    val apps by produceState<List<AppCatalog.Entry>?>(null, activity) {
+        value = withContext(Dispatchers.IO) { AppCatalog.launchable(activity) }
+    }
+    val loaded = apps
+    if (loaded == null) FocusDialog(title, close) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    } else content(loaded)
 }
 
 @Composable
@@ -323,6 +395,7 @@ private fun AppPickerDialog(
         save = { ArrayList(it) }, restore = { it.toSet() }
     )) { mutableStateOf(initialSelection) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    val iconCache = remember(activity) { LruCache<String, ImageBitmap>(96) }
     val requestClose = { if (selection == initialSelection) close() else confirmDiscard = true }
     var selectedOnly by rememberSaveable { mutableStateOf(false) }
     var allQuery by rememberSaveable { mutableStateOf("") }
@@ -385,16 +458,19 @@ private fun AppPickerDialog(
                     }
                 }
                 items(filtered, key = { it.id }) { entry ->
-                    val icon = remember(entry.id) {
-                        runCatching { activity.packageManager.getApplicationIcon(entry.id).toBitmap(72, 72).asImageBitmap() }.getOrNull()
+                    val icon by produceState(iconCache.get(entry.id), entry.id) {
+                        if (value == null) value = withContext(Dispatchers.IO) {
+                            runCatching { activity.packageManager.getApplicationIcon(entry.id)
+                                .toBitmap(72, 72).asImageBitmap() }.getOrNull()?.also { iconCache.put(entry.id, it) }
+                        }
                     }
                     val checked = entry.id in selection
                     Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) { value ->
                         selection = if (value) selection + entry.id else selection - entry.id
                     }.padding(horizontal = 13.dp, vertical = 9.dp).heightIn(min = 42.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                        if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(30.dp))
-                        else Spacer(Modifier.size(30.dp))
+                        icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(30.dp)) }
+                            ?: Spacer(Modifier.size(30.dp))
                         Text(entry.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Checkbox(checked, onCheckedChange = null)
                     }

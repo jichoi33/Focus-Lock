@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -83,6 +84,34 @@ final class Rule {
 
     boolean repeatsWithoutGap() {
         return days == 127 && requestedDuration() == DAY;
+    }
+
+    // Inspect a full local week, independent of the finite preview and of one-time timers.
+    static List<Rule> continuousSchedule(List<Rule> saved, Rule draft) {
+        List<Rule> covering = new ArrayList<>();
+        if (!draft.enabled || !draft.repeats()) return covering;
+        BitSet week = new BitSet(DAY * 7);
+        covering.add(draft);
+        draft.coverWeek(week);
+        for (Rule other : saved) {
+            if (week.nextClearBit(0) >= DAY * 7) break;
+            if (!other.enabled || !other.repeats() || other.id.equals(draft.id)) continue;
+            int before = week.cardinality();
+            other.coverWeek(week);
+            if (before != week.cardinality()) covering.add(other);
+        }
+        if (week.nextClearBit(0) < DAY * 7) covering.clear();
+        return covering;
+    }
+
+    private void coverWeek(BitSet week) {
+        for (int day = 0; day < 7; day++) {
+            if ((days & (1 << day)) == 0) continue;
+            int start = day * DAY + startMinute;
+            int end = start + Math.min(DAY * 7, requestedDuration());
+            week.set(start, Math.min(end, DAY * 7));
+            if (end > DAY * 7) week.set(0, end - DAY * 7);
+        }
     }
 
     static class Window {

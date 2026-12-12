@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -263,11 +264,11 @@ private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean, ch
 private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
     val session = state.soft
     if (session.active(SystemClock.elapsedRealtime())) {
-        val paused = !session.test && state.breaks.until > SystemClock.elapsedRealtime()
+        val paused = state.blockingConnected && !session.test && state.breaks.until > SystemClock.elapsedRealtime()
         val title = when {
             session.test -> "Soft Lock test"
-            paused -> "On a break"
             !state.blockingConnected -> "Blocking paused"
+            paused -> "On a break"
             else -> null
         }
         val countdownEnd = if (paused) minOf(state.breaks.until, session.timer.elapsedEnd) else session.timer.elapsedEnd
@@ -276,6 +277,7 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
             when {
                 session.test -> PrimaryButton("End test", SoftBlocker::endTest)
                 !state.blockingConnected -> PrimaryButton("Reconnect", { activity.openSettings(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) })
+                paused -> TextButton(onClick = { activity.resumeSoft(state.softSessionId) }) { Text("Resume") }
                 else -> TextButton(onClick = { activity.sheet = "extend" }) { Text("Add time") }
             }
             if (!session.test && state.blockingConnected) {
@@ -284,6 +286,10 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
                 Box {
                     IconButton(onClick = { menuOpen = true }) { Symbol("More", "Session options") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (paused) DropdownMenuItem(text = { Text("Add time") }, onClick = {
+                            menuOpen = false
+                            activity.sheet = "extend"
+                        })
                         DropdownMenuItem(text = { Text("Tighten rules") }, onClick = {
                             menuOpen = false
                             activity.openRuleTightening(state.softSessionId)
@@ -292,7 +298,7 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
                 }
             }
         }
-        if (!session.test) BreakRow(activity, state)
+        if (!session.test && state.blockingConnected) BreakRow(activity, state)
     } else {
         val empty = !activity.allowlist && activity.blockedApps.isEmpty() && activity.blockedSites.isEmpty()
         val label = when {
@@ -376,9 +382,20 @@ private fun RunningCard(title: String?, end: Long, detail: String?, showCountdow
                 }
             }
             val seconds = ((end - time + 999) / 1000).coerceAtLeast(0)
-            Text(String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60),
-                style = TextStyle(fontSize = 44.sp, lineHeight = 54.sp, fontWeight = FontWeight.Medium,
-                    letterSpacing = (-1).sp, fontFeatureSettings = "'tnum'"))
+            val days = seconds / 86400
+            val clock = String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600 % 24, seconds / 60 % 60, seconds % 60)
+            val prefix = if (days == 0L) "" else "${days}d "
+            val measurer = rememberTextMeasurer()
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val style = remember(prefix, constraints.maxWidth, measurer) {
+                    val base = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.Medium,
+                        letterSpacing = (-1).sp, fontFeatureSettings = "'tnum'")
+                    val width = measurer.measure(prefix + "88:88:88", base, softWrap = false).size.width
+                    val scale = (constraints.maxWidth.toFloat() / width).coerceIn(0.32f, 1f)
+                    base.copy(fontSize = (44f * scale).sp, lineHeight = (54f * scale).sp)
+                }
+                Text(prefix + clock, style = style, maxLines = 1)
+            }
         }
         detail?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
         Row(verticalAlignment = Alignment.CenterVertically) { actions() }

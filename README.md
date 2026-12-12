@@ -29,7 +29,7 @@
 3. Open Focus Lock, choose a mode, and follow the permission prompts. If Android blocks the Soft Lock service for a sideloaded app, open Focus Lock's Android **App info** screen and choose **Allow restricted settings** from the menu.
 4. Choose **Settings → 1-minute test** from the mode you want to try. For Hard Lock, wake the screen and expand the lock screen notification to find **End test**. For Soft Lock, **End test** is available in the app or on the block screen.
 
-Tap the displayed duration, then scroll **Hours** and **Minutes** to set a duration. Scroll past **24 hr** to choose **2–7 days** in one-day steps. Each day is 24 hours. Hard Lock defaults to one hour.
+Tap the displayed duration, then scroll **Hours** and **Minutes** to set a duration. Scroll past **24 hr** to choose **2–7 days** in one-day steps. Each day is 24 hours. Hard Lock defaults to one hour and Soft Lock to one day. With at least 24 hours left, the in-app timer shows days alongside hours, minutes and seconds.
 
 To update without opening a browser, choose **Settings → Check for updates**, then **Download** and **Install**. Android may ask you to allow installations from Focus Lock. You can also open the latest signed APK over your existing release. Android uses the app ID and signing certificate to decide whether it can install the update in place. Enable lock screen notifications if you want to see the Hard Lock countdown.
 
@@ -47,23 +47,32 @@ Open **Schedules** and tap **+** to add a repeating lock. To schedule a single l
 2. Set the start and end times. Times follow your device’s 12-hour or 24-hour setting.
 3. Tap **Save**. If the schedule locks your phone immediately, confirm with **Lock now** or select **Cancel** to keep editing.
 
-**Overnight example.** A Monday–Friday schedule from **22:00 to 07:00** includes Friday night through Saturday morning. Matching start and end times create a full-day window. Overlapping or back-to-back locks continue until the first gap.
+**Overnight example.** A Monday–Friday schedule from **22:00 to 07:00** includes Friday night through Saturday morning. Matching start and end times create a full-day window. Overlapping or back-to-back locks continue until the first gap. The completion screen counts that protected time once, including any overlap. Focus Lock checks the full week when you save or enable a repeating schedule. If the combined schedules leave no unlock time, it lists the conflicting times so you can adjust them.
 
 ## During a session
 
 ### Scheduled locks
 
+Soft Lock makes Hard Lock schedules read-only, including during emergency breaks. The Soft Lock start prompt warns you about the first scheduled Hard Lock during the session.
+
 Schedules show the time range and start days for each repeating lock. Tap an inactive schedule to edit it, or use its switch to turn it on or off. Focus Lock schedules a reminder five minutes before a scheduled lock. Android power-saving settings can delay it.
 
 ### Emergency breaks
 
-Emergency breaks let you pause Soft Lock temporarily while its countdown continues. Configure the duration and number of breaks in Focus Lock settings before starting. Your break allowance refills at midnight in your device’s time zone. Soft Lock sessions on the same day share the allowance. Unused breaks do not carry over. Tap **Emergency break** in the expanded notification to start immediately, or open the app and confirm **Take break**. Blocking resumes automatically at the end of the break.
+Emergency breaks let you pause Soft Lock temporarily while its countdown continues. Configure the duration and number of breaks in Focus Lock settings before starting. Your break allowance refills at midnight in your device’s time zone. Soft Lock sessions on the same day share the allowance. Unused breaks do not carry over. Tap **Emergency break** in the expanded notification to start immediately, or open the app and confirm **Take break**. Blocking resumes automatically at the end of the break. Choose **Resume** in the app or expanded notification to end a break early. This keeps the original session deadline and uses one break.
 
 ### Soft Lock rules
 
 Allowed apps lists apps with launcher icons. Soft Lock automatically allows essential system functions, including recognized system Settings search and suggestion providers in Allowlist mode. Allowlist also recognizes dedicated system handlers for connectivity, accessibility, sound, display, security and keyboard settings, preinstalled Samsung Device Care (including RAM Plus), Samsung Capture, clipboard and biometric system tools, and dedicated Android sharing, ringtone, file, folder and photo pickers. Apps opened from these tools follow the normal app rules. Selecting Gemini in Allowlist allows its recognized Google-hosted screens, in-app menus, and supported screens opened from within Gemini. Opening the Google app separately follows the Google app rule.
 
-You can tighten rules or add time mid-session. Soft Lock returns to Home after blocking an app or website in a regular session. Website rules include subdomains and depend on the address bar being readable in a supported browser. If the accessibility service disconnects, the app shows **Blocking paused** while the countdown continues.
+- **Apply** saves app and website selections immediately, even before you start a session.
+- During a session, **Tighten rules** lists the new restrictions for confirmation. **Add time** previews the new end time as you scroll.
+- Soft Lock returns to Home after blocking an app or website in a regular session. It retries once if the same blocked window stays in front.
+- If the accessibility service disconnects, the app shows **Blocking paused** and tries to notify you to reconnect. The countdown continues. Emergency breaks are unavailable while disconnected.
+
+### Check an unexpected block
+
+Choose **Soft Lock → Settings → 1-minute test**, turn on **Test diagnostics**, then reproduce the unexpected block. Choose **End test** or wait for the minute to finish. Open **Settings → Test report** to see which windows Focus Lock allowed or blocked. Diagnostics are off by default.
 
 ### Completion and statistics
 
@@ -74,7 +83,7 @@ Statistics show how much time Focus Lock protected. Open Focus Lock after a regu
 
 Hard Lock reapplies the system lock screen during calls. Android handles incoming and emergency calls on that screen. Android Settings is available whenever the device is unlocked.
 
-Soft Lock reads the visible address bar in supported browsers to apply website rules. Strict mode can cover a browser if its address stays unreadable. Samsung Internet requires a verified address. Web views embedded in an allowed app follow that app’s rule. To open links in supported browser-provided tabs, turn on **Soft Lock rules → Allow in-app browser tabs** before starting. This is off by default. Opening the full browser still requires adding it to the allowlist.
+Soft Lock reads the visible address bar in supported browsers to apply website rules. Strict mode can cover a browser if its address stays unreadable. Samsung Internet is an exception. Focus Lock checks its websites only when the address is visible and does not block it just because the address bar is hidden. Web views embedded in an allowed app follow that app’s rule. To open links in supported browser-provided tabs, turn on **Allowlist → More options → Allow in-app browser tabs** before starting. This is off by default. Opening the full browser still requires adding it to the allowlist.
 
 If Android stops a scheduled Hard Lock from starting in the background, tap the failure notification to activate it while the scheduled window is open. The app attempts to resume active locks after reboot. Force-stopping the app, revoking permissions, changing the device clock, or manufacturer background restrictions can affect enforcement.
 
@@ -82,7 +91,7 @@ If Android stops a scheduled Hard Lock from starting in the background, tap the 
 
 ## Privacy
 
-Focus Lock stores your settings, selected apps and websites, and focus statistics on your device. It reads visible browser addresses to enforce your rules and does not store or transmit the addresses you visit. The app contacts GitHub only when you check for or download an update. It verifies the APK digest, package, version and signing certificate before opening the Android installer.
+Focus Lock stores your settings, selected apps and websites, and focus statistics on your device. It reads visible browser addresses to enforce your rules and does not store or transmit the addresses you visit. Optional test diagnostics keep up to 50 recent decisions in memory, including elapsed seconds, app IDs, window numbers and the rule applied. They exclude screen text, account names and URLs. You can clear the report at any time. It expires 11 minutes after the test starts or when the process ends. The app contacts GitHub only when you check for or download an update. It verifies the APK digest, package, version and signing certificate before opening the Android installer.
 
 ## Build from source
 
@@ -92,6 +101,8 @@ Use **JDK 17 or 21** and **Android SDK 35**. Open the project in Android Studio 
 ./gradlew :app:assembleDebug
 ./gradlew :app:assembleRelease
 ```
+
+Run the standalone Java regression tests with `bash tests/run.sh` on JDK 17 or later.
 
 On Windows, use `gradlew.bat`. APKs are generated under `app/build/outputs/apk/`. The release build produces an unsigned APK. The application ID is `com.focuslock.app.preview18`.
 

@@ -70,10 +70,15 @@ public final class AlarmReceiver extends BroadcastReceiver {
     }
 
     @Override public void onReceive(Context context, Intent intent) {
+        if (LockNotifications.RESUME_SOFT.equals(intent.getAction())) {
+            EmergencyBreaks.resume(context, intent.getStringExtra("session"));
+            return;
+        }
         if (LockNotifications.OPEN_SOFT_BREAK.equals(intent.getAction())) {
-            SoftStore.Session session = new SoftStore(context).read();
-            if (session.test || !session.active(android.os.SystemClock.elapsedRealtime())
-                    || !EmergencyBreaks.begin(context)) return;
+            if (new SoftStore(context).sessionId().equals(intent.getStringExtra("session"))) {
+                EmergencyBreaks.begin(context);
+            }
+            return;
         }
         FocusStore store = new FocusStore(context);
         if (Intent.ACTION_TIME_CHANGED.equals(intent.getAction())) {
@@ -94,13 +99,14 @@ public final class AlarmReceiver extends BroadcastReceiver {
         }
         SessionCompletion completion = new SessionCompletion(context);
         completion.reconcileHard(clock, state);
-        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())
+                || Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
             SoftStore soft = new SoftStore(context);
             soft.checkCompletion(clock, completion);
             SoftStore.Session session = soft.read();
             if (session.active(clock.elapsed)) {
                 if (SoftBlocker.isConnected()) LockNotifications.showSoft(context, session);
-                else LockNotifications.showSoftRecovery(context, session.timer.elapsedEnd - clock.elapsed);
+                else SoftBlocker.checkRecovery(context);
             }
         }
         schedule(context, state);

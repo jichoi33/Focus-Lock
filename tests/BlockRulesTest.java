@@ -97,6 +97,46 @@ public final class BlockRulesTest {
         gemini.observeForeground(15, true, false);
         gemini.forget(15, 8700);
         check(!gemini.recordMenu(16, "android.app.AlertDialog", 9800), "old Gemini windows cannot authorize a menu");
+        gemini.clear();
+        gemini.recordActivity(21, main, false, 10000);
+        gemini.observeForeground(21, true, false);
+        check(gemini.recordAttached(22, 21, "android.widget.FrameLayout"), "attached menu keeps a Gemini origin");
+        gemini.observeForeground(22, true, false);
+        check(gemini.foregroundGeminiIs(22), "attached menu remains a foreground Gemini surface");
+        check(gemini.recordMenu(23, "android.app.Dialog", 10030), "nested modal inherits the attached menu");
+        gemini.observeForeground(23, true, false);
+        String profile = "com.google.android.libraries.onegoogle.accountmenu.AccountMenuActivity";
+        check(gemini.recordMenu(24, profile, 10050), "nested profile menu");
+        gemini.observeForeground(24, true, false);
+        check(gemini.recordMenu(24, profile, 10100), "repeated profile event still belongs to Gemini");
+        gemini.clicked(24, 10110);
+        gemini.recordActivity(25, helper, false, 10150);
+        check(gemini.allows(25, -1), "feature triggered by a profile click");
+        gemini.observeForeground(25, true, false);
+        check(gemini.recordAttached(28, 25, "Dialog"), "feature can own its own menu");
+        gemini.clicked(25, 10155);
+        gemini.recordActivity(29, helper, false, 10157);
+        check(!gemini.allows(29, -1), "secondary Google activity cannot extend a handoff indefinitely");
+        gemini.leaveGemini();
+        check(!gemini.recordAttached(26, 21, "Dialog"), "background Gemini cannot allow another window");
+        check(!gemini.recordMenu(24, profile, 10160), "old profile does not grant access");
+        gemini.recordActivity(24, search, true, 10170);
+        check(!gemini.allows(24, -1), "Google after leaving Gemini stays blocked");
+        gemini.observeForeground(31, true, true);
+        check(gemini.recordAttached(32, 31, "Dialog"), "Gemini package can also own menus");
+        gemini.recordActivity(32, search, true, 10200);
+        check(!gemini.recordMenu(32, profile, 10250), "a menu cannot overwrite a known Search window");
+
+        TestTrace trace = new TestTrace(1000);
+        trace.add(1001, "app", 1, true, "Blocklist");
+        String sample = trace.report();
+        trace.add(1100, "app", 1, true, "Blocklist");
+        check(trace.report().equals(sample), "no repeated diagnostics for an unchanged window");
+        for (int i = 0; i < 55; i++) trace.add(2000+i, "other", i, false, "Allowlist");
+        check(trace.report().split("\n\n").length == 50 && !trace.report().contains("Blocked"), "bounded diagnostics");
+        trace.add(61000, "expired", 3, true, "Blocklist");
+        check(!trace.report().contains("expired"), "never trace beyond the test minute");
+        check(!trace.expired(660999) && trace.expired(661000), "report lifetime is eleven minutes including the test");
         Set<String> selected = Collections.singleton("com.example.study");
         Set<String> essential = Collections.singleton("com.example.home");
         check(!BlockRules.appBlocked("com.example.study", true, selected, essential),
@@ -158,20 +198,22 @@ public final class BlockRulesTest {
         check(!release.shouldRecheckWithoutCover(2700), "an allowed observation ends the unknown-window streak");
 
         AppReturn appReturn = new AppReturn();
-        check(appReturn.remaining("blocked.one", 2000) == 900, "show the notice before going home");
-        check(appReturn.remaining("blocked.one", 2500) == 400, "rechecks do not restart the notice");
-        check(appReturn.remaining("blocked.one", 2900) == 0, "return home once the notice has been shown");
-        appReturn.markAttempted();
-        check(appReturn.remaining("blocked.one", 3400) == Long.MAX_VALUE, "avoid repeating the home action");
-        check(appReturn.remaining("blocked.two", 3500) == 900, "a different blocked app starts a new notice");
-        appReturn.markAttempted();
-        check(appReturn.remaining("blocked.two", 3550) == Long.MAX_VALUE, "manual home cancels the automatic action");
+        check(appReturn.remaining("blocked.one", 7, 2000, 900) == 900, "notice before going home");
+        check(appReturn.remaining("blocked.one", 7, 2500, 900) == 400, "rechecks do not restart the notice");
+        check(appReturn.remaining("blocked.one", 7, 2900, 900) == 0, "return after the notice");
+        appReturn.markAttempted(2900);
+        check(appReturn.remaining("blocked.one", 7, 3400, 900) > 0, "let Home settle");
+        check(appReturn.remaining("blocked.one", 7, 4100, 900) == 0, "one retry for the original blocked window");
+        appReturn.markAttempted(4100);
+        check(appReturn.remaining("blocked.one", 7, 34500, 900) == Long.MAX_VALUE, "no Home loop");
+        check(appReturn.remaining("blocked.one", 8, 35000, 900) == 900, "new window is a new decision");
+        check(appReturn.remaining("blocked.two", 8, 35100, 900) == 900, "a different app gets a fresh notice");
         appReturn.reset();
         check(appReturn.remaining("google", 5, 3600, 1800) == 1800, "wait for the unknown window to settle");
         check(appReturn.remaining("google", 5, 3750, 1800) == 1650, "rechecks do not extend the wait");
         check(appReturn.remaining("google", 6, 3800, 1800) == 1800, "another window gets its own notice");
         appReturn.reset();
-        check(appReturn.remaining("blocked.two", 4000) == 900, "reopening after dismissal starts a new notice");
+        check(appReturn.remaining("blocked.two", 6, 4000, 900) == 900, "reopening after dismissal starts a new notice");
         System.out.println("Domain, app, strict website, overlay release and home return assertions passed");
     }
 

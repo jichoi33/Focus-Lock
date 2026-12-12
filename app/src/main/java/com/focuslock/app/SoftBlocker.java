@@ -56,6 +56,33 @@ public final class SoftBlocker extends AccessibilityService {
     // The service and activity access this state on the main thread.
     private static SoftBlocker connected;
     private static Runnable connectionListener;
+    private static final Handler statusHandler = new Handler(Looper.getMainLooper());
+    private static TestTrace trace;
+    private static final Runnable clearTrace = () -> trace = null;
+    private static Runnable recovery;
+
+    static String testReport() {
+        if (trace != null && trace.expired(SystemClock.elapsedRealtime())) clearTestReport();
+        return trace == null ? null : trace.report();
+    }
+
+    static void clearTestReport() {
+        statusHandler.removeCallbacks(clearTrace);
+        trace = null;
+    }
+
+    static void checkRecovery(Context context) {
+        if (recovery != null) statusHandler.removeCallbacks(recovery);
+        Context app = context.getApplicationContext();
+        recovery = () -> {
+            recovery = null;
+            if (connected != null) return;
+            SoftStore.Session saved = new SoftStore(app).read();
+            long remaining = saved.timer.elapsedEnd - SystemClock.elapsedRealtime();
+            if (remaining > 0) LockNotifications.showSoftRecovery(app, remaining);
+        };
+        statusHandler.postDelayed(recovery, 2500);
+    }
 
     private static final class Address {
         static final Address UNKNOWN = new Address("");
@@ -141,9 +168,15 @@ public final class SoftBlocker extends AccessibilityService {
     }
 
     static boolean startTest(Set<String> apps, Set<String> sites, boolean strict,
-                             boolean allowlist, boolean allowBrowserTabs) {
+                             boolean allowlist, boolean allowBrowserTabs, boolean diagnostics) {
         SoftBlocker service = connected;
         if (service == null || service.session.active(SystemClock.elapsedRealtime())) return false;
+        clearTestReport();
+        if (diagnostics) {
+            trace = new TestTrace(SystemClock.elapsedRealtime());
+            statusHandler.postDelayed(clearTrace, 11 * Rule.MINUTE);
+        }
+        service.geminiWindows.clear();
         service.test = new SoftStore.Session(new SessionClock(service).start(Rule.MINUTE),
                 apps, sites, strict, allowlist, allowBrowserTabs, true);
         service.reload();
@@ -154,6 +187,7 @@ public final class SoftBlocker extends AccessibilityService {
     static void endTest() {
         if (connected == null || connected.test == null) return;
         connected.test = null;
+        connected.geminiWindows.clear();
         connected.reload();
         reportChange();
     }
@@ -172,8 +206,10 @@ public final class SoftBlocker extends AccessibilityService {
             completion = new SessionCompletion(this);
             store.observe(changed);
         }
-        reload();
         connected = this;
+        if (recovery != null) statusHandler.removeCallbacks(recovery);
+        recovery = null;
+        reload();
         reportChange();
     }
 
@@ -286,7 +322,10 @@ public final class SoftBlocker extends AccessibilityService {
         }
 
         long delay = IDLE_CHECK_MS;
-        if (paused || keyguard.isKeyguardLocked()) hideCover();
+        if (paused || keyguard.isKeyguardLocked()) {
+            geminiWindows.leaveGemini();
+            hideCover();
+        }
         else if (navigationUntil > now) delay = navigationUntil - now;
         else delay = checkForeground(now);
         if (paused) delay = Math.min(delay, breakUntil - now);
@@ -354,6 +393,14 @@ public final class SoftBlocker extends AccessibilityService {
             } else {
                 navigation.reset();
             }
+            if (session.test && trace != null && !id.equals(getPackageName())) {
+                String why = googleHost ? geminiWindows.describe(windowId)
+                        : essentials.contains(id) ? "System tool"
+                        : site ? (title == null ? "Browser" : "Website rule")
+                        : customTabWindow == windowId ? "In-app browser"
+                        : session.allowlist ? "Allowlist" : "Blocklist";
+                trace.add(now, id, windowId, title != null, why);
+            }
             if (title != null) {
                 // Keep a test cover available long enough to use its End test action.
                 boolean autoReturn = !session.test;
@@ -362,8 +409,9 @@ public final class SoftBlocker extends AccessibilityService {
                 if (autoReturn) {
                     // Cover unrecognized Google windows right away, then wait for the activity event
                     // before sending the user away from a possible Gemini transition.
-                    remaining = googleHost && !geminiWindows.recognized(windowId)
-                            ? appReturn.remaining(id, windowId, now, GOOGLE_TRANSITION_NOTICE_MS) : appReturn.remaining(id, now);
+                    remaining = appReturn.remaining(id, windowId, now,
+                            googleHost && !geminiWindows.recognized(windowId)
+                                    ? GOOGLE_TRANSITION_NOTICE_MS : AppReturn.NOTICE_MS);
                 }
                 showCover(windowId, title, reason, site, session.timer.elapsedEnd, now);
                 if (cover != null && !site) {
@@ -414,12 +462,15 @@ public final class SoftBlocker extends AccessibilityService {
             geminiWindows.recordActivity(event.getWindowId(), activity, false, event.getEventTime());
             return;
         }
-        if (!googleEntryActivities.contains(activity) && geminiWindows.recordMenu(event.getWindowId(), activity, event.getEventTime())) return;
+        if (googleEntryActivities.contains(activity)) {
+            geminiWindows.recordActivity(event.getWindowId(), activity, true, event.getEventTime());
+            return;
+        }
+        if (geminiWindows.recordMenu(event.getWindowId(), activity, event.getEventTime())) return;
         if (activity.startsWith("android.") || !activity.contains(".")) return;
         try {
             getPackageManager().getActivityInfo(new ComponentName(BlockRules.GOOGLE, activity), 0);
-            geminiWindows.recordActivity(event.getWindowId(), activity,
-                    googleEntryActivities.contains(activity), event.getEventTime());
+            geminiWindows.recordActivity(event.getWindowId(), activity, false, event.getEventTime());
         } catch (PackageManager.NameNotFoundException ignored) {
             // A dialog or view event does not replace the activity associated with the window.
         }
@@ -439,7 +490,7 @@ public final class SoftBlocker extends AccessibilityService {
             AccessibilityWindowInfo parent = window.getParent();
             if (parent != null) {
                 try {
-                    if (geminiWindows.allows(windowId, parent.getId())) return true;
+                    if (geminiWindows.recordAttached(windowId, parent.getId(), activity)) return true;
                 } finally {
                     parent.recycle();
                 }
@@ -447,8 +498,9 @@ public final class SoftBlocker extends AccessibilityService {
             AccessibilityNodeInfo anchor = window.getAnchor();
             if (anchor != null) {
                 try {
-                    if (BlockRules.GOOGLE.contentEquals(String.valueOf(anchor.getPackageName()))
-                            && geminiWindows.allows(windowId, anchor.getWindowId())) return true;
+                    if ((BlockRules.GOOGLE.equals(String.valueOf(anchor.getPackageName()))
+                            || BlockRules.GEMINI.equals(String.valueOf(anchor.getPackageName())))
+                            && geminiWindows.recordAttached(windowId, anchor.getWindowId(), activity)) return true;
                 } finally {
                     anchor.recycle();
                 }
@@ -690,6 +742,7 @@ public final class SoftBlocker extends AccessibilityService {
     }
 
     private boolean returnHome() {
+        appReturn.markAttempted(SystemClock.elapsedRealtime());
         if (!performGlobalAction(GLOBAL_ACTION_HOME)) {
             try {
                 startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -698,7 +751,6 @@ public final class SoftBlocker extends AccessibilityService {
                 return false;
             }
         }
-        appReturn.markAttempted();
         geminiWindows.leaveGemini();
         detachCover();
         return true;
@@ -756,6 +808,7 @@ public final class SoftBlocker extends AccessibilityService {
         if (connected != this) return;
         connected = null;
         LockNotifications.hideSoft(this);
+        checkRecovery(this);
         hideCover();
         reportChange();
     }

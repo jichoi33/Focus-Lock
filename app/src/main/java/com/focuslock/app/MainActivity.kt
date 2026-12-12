@@ -55,7 +55,8 @@ internal data class DurationInput(val hours: String = "0", val minutes: String =
 
 internal data class Prompt(
     val title: String, val text: String, val action: String,
-    val cancel: () -> Unit = {}, val confirm: () -> Unit
+    val cancel: () -> Unit = {}, val testDiagnostics: ((Boolean) -> Unit)? = null,
+    val confirm: () -> Unit
 )
 
 internal data class HardStartReview(
@@ -187,7 +188,6 @@ class MainActivity : ComponentActivity() {
         hardStore = FocusStore(this)
         softStore = SoftStore(this)
         completionStore = SessionCompletion(this)
-        val session = softStore.read()
         mode = if (savedInstanceState != null) {
             if (savedInstanceState.getBoolean("soft_mode", true)) FocusMode.Soft else FocusMode.Hard
         } else {
@@ -199,8 +199,8 @@ class MainActivity : ComponentActivity() {
         allowedApps = savedInstanceState?.getStringArrayList("allowed_apps")?.toSet() ?: softStore.selectedApps(true)
         blockedSites = savedInstanceState?.getStringArrayList("soft_sites")?.toSet() ?: softStore.blockedSites()
         strictSites = savedInstanceState?.getBoolean("unverifiable") ?: softStore.blockUnverifiable()
-        allowBrowserTabs = savedInstanceState?.getBoolean("allow_browser_tabs", session.allowBrowserTabs) ?: session.allowBrowserTabs
-        allowlist = savedInstanceState?.getBoolean("allowlist") ?: session.allowlist
+        allowBrowserTabs = savedInstanceState?.getBoolean("allow_browser_tabs") ?: softStore.draftTabs()
+        allowlist = savedInstanceState?.getBoolean("allowlist") ?: softStore.draftAllowlist()
         sheet = savedInstanceState?.getString("rule_editor")
         tighteningSessionId = savedInstanceState?.getString("editing_session")
         schedule = savedInstanceState?.getBundle("schedule_editor")?.readSchedule()
@@ -619,6 +619,26 @@ class MainActivity : ComponentActivity() {
         refreshHard()
     }
 
+    internal fun saveSoftDraft() {
+        softStore.saveDraft(allowlist, allowBrowserTabs, strictSites, allowedApps, blockedApps, blockedSites)
+    }
+
+    private fun softStartWarnings(minutes: Int): List<String> = buildList {
+        val clock = SessionClock(this@MainActivity)
+        val breaks = EmergencyBreaks.current(this@MainActivity)
+        if (!breaks.enabled) add("Emergency breaks are off.")
+        else if (breaks.remaining() == 0) add("No breaks left until midnight.")
+        val hard = hardStore.state(clock)
+        val upcoming = hard.nextStart
+        if (hard.active.any { !it.rule.test }) {
+            add("A Hard Lock is already scheduled for now.")
+        } else if (upcoming != null && upcoming.start < clock.wall + minutes * Rule.MINUTE) {
+            val label = ClockLabels.deadline(upcoming.start, clock.wall, use24Hour, "Hard Lock starts")
+            add("$label. You can’t edit schedules during Soft Lock.")
+        }
+        if (!LockNotifications.available(this@MainActivity, true)) add("Countdown notifications are off.")
+    }
+
     internal fun startSoft(test: Boolean = false) {
         val minutes = if (test) 1 else softDuration.total ?: return invalidDuration()
         val apps = if (allowlist) allowedApps else blockedApps
@@ -632,6 +652,8 @@ class MainActivity : ComponentActivity() {
         val sites = if (usingAllowlist) emptySet() else blockedSites
         val tabs = allowBrowserTabs
         val strict = strictSites
+        val warnings = if (test) emptyList() else softStartWarnings(minutes)
+        var diagnostics = false
         val summary = buildList {
             add(when {
                 test -> "Runs for 1 minute. You can end it early."
@@ -639,15 +661,17 @@ class MainActivity : ComponentActivity() {
                 usingAllowlist -> "${durationLabel(minutes)} in Allowlist mode."
                 else -> "${durationLabel(minutes)} in Blocklist mode."
             })
-            if (!test && !EmergencyBreaks.current(this@MainActivity).enabled) add("Emergency breaks are off.")
-            if (!test && !LockNotifications.available(this@MainActivity, true)) add("Countdown notifications are off.")
+            addAll(warnings)
         }.joinToString("\n")
         prompt = Prompt(if (test) "Test Soft Lock?" else "Start Soft Lock?", summary,
-            if (test) "Start test" else "Start") {
+            if (test) "Start test" else "Start",
+            testDiagnostics = if (test) ({ enabled -> diagnostics = enabled }) else null) {
             if (requireSoftConnection(test) && SoftBlocker.activeTest() == null &&
                 !softStore.read().active(SystemClock.elapsedRealtime())) {
                 if (test) {
-                    SoftBlocker.startTest(apps, sites, strict, usingAllowlist, tabs)
+                    SoftBlocker.startTest(apps, sites, strict, usingAllowlist, tabs, diagnostics)
+                } else if (softStartWarnings(minutes) != warnings) {
+                    startSoft()
                 } else {
                     softStore.start(minutes * Rule.MINUTE, apps, sites, strict, usingAllowlist, tabs)
                 }
@@ -692,7 +716,26 @@ class MainActivity : ComponentActivity() {
         sheet = "tighten"
     }
 
-    internal fun tightenSoft(sessionId: String, allowlist: Boolean, apps: Set<String> = emptySet(), sites: Set<String> = emptySet()) {
+    internal fun reviewTightening(sessionId: String, allowlist: Boolean, apps: Set<String> = emptySet(),
+                                 sites: Set<String> = emptySet(), labels: Map<String, String> = emptyMap()) {
+        val session = softStore.read()
+        if (softStore.sessionId() != sessionId || session.allowlist != allowlist ||
+            !session.active(SystemClock.elapsedRealtime())) {
+            sheet = null
+            return notify("This Soft Lock session has ended.")
+        }
+        val changes = if (allowlist) apps.intersect(session.apps) else apps - session.apps
+        val domains = if (allowlist) emptySet() else sites - session.sites
+        val names = changes.map { labels[it] ?: it } + domains
+        if (names.isEmpty()) return notify("No new restrictions selected.")
+        val detail = names.sortedBy { it.lowercase() }.joinToString("\n")
+        prompt = Prompt(if (allowlist) "Remove access?" else "Block now?",
+            "$detail\n\nApplies now and to future sessions.", if (allowlist) "Remove" else "Block") {
+            tightenSoft(sessionId, allowlist, changes, domains)
+        }
+    }
+
+    private fun tightenSoft(sessionId: String, allowlist: Boolean, apps: Set<String>, sites: Set<String>) {
         if (!softStore.tighten(sessionId, allowlist, apps, sites)) {
             notify("This Soft Lock session has ended.")
             sheet = null
@@ -712,10 +755,14 @@ class MainActivity : ComponentActivity() {
         if (FocusService.running) startService(intent) else startForegroundService(intent)
     }
 
+    internal fun resumeSoft(sessionId: String) {
+        if (!EmergencyBreaks.resume(this, sessionId)) update()
+    }
+
     internal fun offerBreak() {
         val b = EmergencyBreaks.current(this)
         val now = SystemClock.elapsedRealtime()
-        if (!b.available(now)) {
+        if (!SoftBlocker.isConnected() || !b.available(now)) {
             notify("No emergency break is available right now.")
             return
         }
@@ -796,18 +843,25 @@ class MainActivity : ComponentActivity() {
             scheduleForReview = draft
             return
         }
-        val original = hardStore.rules().firstOrNull { it.id == draft.id }
+        val saved = hardStore.rules()
+        val original = saved.firstOrNull { it.id == draft.id }
         val editedWindow = review && original != null && !draft.sameScheduleWindow(original)
         if (editedWindow) draft.skippedThrough = 0
         val active = Rule.at(listOf(draft), clock.wall, clock.elapsed, clock.boot, ZoneId.systemDefault()).latestActive()
+        val continuous = Rule.continuousSchedule(saved, draft)
+        if (continuous.isNotEmpty()) {
+            dismissScheduleReview()
+            val ranges = continuous.joinToString("\n") {
+                "${repeatingDaysLabel(it.days)}  ${timeLabel(it.startMinute)} – ${timeLabel(it.repeatEndMinute())}"
+            }
+            prompt = Prompt("No unlock time", "These times cover the entire week. Leave a gap before saving.\n\n$ranges",
+                "Edit", confirm = { if (schedule == null && requireScheduleChanges()) schedule = draft })
+            return
+        }
         if (active != null && !lockConfirmed) {
             scheduleForReview = draft
-            val warning = if (draft.repeatsWithoutGap()) {
-                "Your phone will lock immediately. This schedule repeats every day without a break."
-            } else {
-                "Saving this schedule will lock your phone immediately."
-            }
-            prompt = Prompt("Lock your phone now?", warning, "Lock now", cancel = ::dismissScheduleReview) {
+            prompt = Prompt("Lock your phone now?", "Saving this schedule will lock your phone immediately.",
+                "Lock now", cancel = ::dismissScheduleReview) {
                 applySchedule(draft, review, lockConfirmed = true)
             }
             return

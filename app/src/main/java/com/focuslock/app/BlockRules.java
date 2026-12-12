@@ -28,7 +28,7 @@ final class BlockRules {
         private static final long HANDOFF_MS = 2500L;
         private static final long MENU_TRANSITION_MS = 1000L;
         private enum Kind { GEMINI, GOOGLE, COMPANION, POPUP }
-        private record Surface(String activity, Kind kind) {
+        private record Surface(String activity, Kind kind, int origin) {
             boolean allowed() { return kind != Kind.GOOGLE; }
         }
         private final Map<Integer, Surface> windows = new HashMap<>();
@@ -53,16 +53,49 @@ final class BlockRules {
             // A modal menu can hide its underlying Gemini window from accessibility.
             boolean openingMenu = geminiWindowHiddenAt >= 0 && now >= geminiWindowHiddenAt
                     && now - geminiWindowHiddenAt <= MENU_TRANSITION_MS;
-            return menuClass(className) && (foregroundGemini >= 0 || openingMenu) && addPopup(window, className);
+            if (!menuClass(className)) return false;
+            Surface known = windows.get(window);
+            // Account menus can announce their Activity more than once.
+            if (known != null) return known.kind == Kind.POPUP;
+            return (foregroundGemini >= 0 || openingMenu) && addPopup(window, className, foregroundGemini);
         }
 
         boolean recordPopup(int window, String className) {
-            return foregroundGemini >= 0 && addPopup(window, className);
+            return foregroundGemini >= 0 && addPopup(window, className, foregroundGemini);
         }
 
-        private boolean addPopup(int window, String className) {
+        boolean recordAttached(int window, int parent, String className) {
+            Surface origin = windows.get(parent);
+            if (origin == null || !origin.allowed() || parent == window) return false;
+            if (foregroundGemini != parent && !sameChain(parent)) return false;
+            return addPopup(window, className, parent);
+        }
+
+        private boolean sameChain(int parent) {
+            int id = foregroundGemini;
+            for (int i = 0; i < windows.size() && id >= 0; i++) {
+                Surface current = windows.get(id);
+                if (current == null || current.kind != Kind.POPUP) break;
+                id = current.origin;
+                if (id == parent) return true;
+            }
+            return false;
+        }
+
+        String describe(int window) {
+            Surface s = windows.get(window);
+            if (s == null) return "unidentified Google window";
+            return switch (s.kind) {
+                case GEMINI -> "Gemini";
+                case GOOGLE -> "Google activity";
+                case COMPANION -> "Gemini feature";
+                case POPUP -> s.origin >= 0 ? "Gemini menu from #" + s.origin : "Gemini modal";
+            };
+        }
+
+        private boolean addPopup(int window, String className, int origin) {
             if (window < 0 || windows.containsKey(window)) return false;
-            windows.put(window, new Surface(className, Kind.POPUP));
+            windows.put(window, new Surface(className, Kind.POPUP, origin));
             geminiWindowHiddenAt = -1L;
             return true;
         }
@@ -74,7 +107,7 @@ final class BlockRules {
         void recordActivity(int window, String activity, boolean standalone, long now) {
             if (window < 0) return;
             if (geminiActivity(activity)) {
-                windows.put(window, new Surface(activity, Kind.GEMINI));
+                windows.put(window, new Surface(activity, Kind.GEMINI, -1));
                 lastGeminiClick = -1L;
                 return;
             }
@@ -84,7 +117,7 @@ final class BlockRules {
             boolean companion = !standalone && (keepCompanion || recentClick);
             if (!companion) leaveGemini();
             lastGeminiClick = -1L;
-            windows.put(window, new Surface(activity, companion ? Kind.COMPANION : Kind.GOOGLE));
+            windows.put(window, new Surface(activity, companion ? Kind.COMPANION : Kind.GOOGLE, -1));
         }
 
         void observeForeground(int window, boolean allowed, boolean geminiApp) {
@@ -92,13 +125,16 @@ final class BlockRules {
                 leaveGemini();
                 return;
             }
+            if (geminiApp && window >= 0) windows.put(window, new Surface(GEMINI, Kind.GEMINI, -1));
             Surface surface = windows.get(window);
-            boolean gemini = surface != null && (surface.kind == Kind.GEMINI || surface.kind == Kind.POPUP);
-            foregroundGemini = geminiApp || gemini ? window : -1;
+            foregroundGemini = surface != null && surface.allowed() ? window : -1;
         }
 
         void clicked(int window, long now) {
-            if (window >= 0 && window == foregroundGemini) lastGeminiClick = now;
+            // A companion can present a menu but cannot authorize arbitrary further activities.
+            if (window < 0 || window != foregroundGemini) return;
+            Surface source = windows.get(window);
+            if (source != null && source.kind != Kind.COMPANION) lastGeminiClick = now;
         }
 
         boolean allows(int window, int attachedTo) {

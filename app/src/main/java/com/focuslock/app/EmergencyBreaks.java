@@ -105,7 +105,17 @@ final class EmergencyBreaks {
         return true;
     }
 
+    static boolean resume(Context c, String sessionId) {
+        if (!SoftBlocker.isConnected() || !new SoftStore(c).sessionId().equals(sessionId)) return false;
+        if (current(c).until <= android.os.SystemClock.elapsedRealtime()) return false;
+        // Keep today's usage count. Only the currently running break ends.
+        prefs(c).edit().remove("wall").remove("elapsed").remove("boot").remove("budget").apply();
+        SoftBlocker.refreshBreak();
+        return true;
+    }
+
     static boolean begin(Context c) {
+        if (!SoftBlocker.isConnected()) return false;
         SoftStore.Session soft = new SoftStore(c).read();
         SessionClock clock = new SessionClock(c);
         EmergencyBreaks b = read(c, clock, soft);

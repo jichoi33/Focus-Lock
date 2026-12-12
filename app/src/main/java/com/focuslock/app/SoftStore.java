@@ -71,6 +71,19 @@ final class SoftStore {
         return prefs.getBoolean("block_unverifiable", read().blockUnverifiable);
     }
 
+    // Draft settings must never replace the rules that are enforcing an active session.
+    boolean draftAllowlist() { return prefs.getBoolean("draft_allowlist", prefs.getBoolean("allowlist", false)); }
+    boolean draftTabs() { return prefs.getBoolean("draft_tabs", prefs.getBoolean("allow_browser_tabs", false)); }
+
+    void saveDraft(boolean allowlist, boolean tabs, boolean strict, Set<String> allowed,
+                   Set<String> blocked, Set<String> sites) {
+        prefs.edit().putBoolean("draft_allowlist", allowlist).putBoolean("draft_tabs", tabs)
+                .putBoolean("block_unverifiable", strict)
+                .putStringSet("allow_apps", new HashSet<>(allowed))
+                .putStringSet("block_apps", new HashSet<>(blocked))
+                .putStringSet("block_sites", new HashSet<>(sites)).apply();
+    }
+
     void start(long duration, Set<String> apps, Set<String> sites, boolean blockUnverifiable,
                boolean allowlist, boolean allowBrowserTabs) {
         Set<String> targets = new HashSet<>(apps);

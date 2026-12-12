@@ -155,7 +155,22 @@ public final class RuleTest {
         equal(elapsedWeek, new Rule.State().releaseAfter(elapsedWeek, beforeDst, eastern).end,
                 "seven elapsed days show an exact unlock across spring daylight saving");
 
-        System.out.println("48 scheduling assertions passed");
+        Rule night = new Rule().withRepeatTimes(127, 22 * 60, 7 * 60);
+        Rule day = new Rule().withRepeatTimes(127, 7 * 60, 22 * 60);
+        equal(2, Rule.continuousSchedule(Arrays.asList(night), day).size(), "complementary daily ranges");
+        equal(0, Rule.continuousSchedule(Arrays.asList(night), day.withRepeatTimes(127, 421, 1320)).size(),
+                "even a one-minute gap permits saving");
+        equal(0, Rule.continuousSchedule(Arrays.asList(night), night.withRepeatTimes(127, 420, 1320)).size(),
+                "editing replaces the old schedule");
+        equal(1, Rule.continuousSchedule(Collections.emptyList(), continuous).size(), "single endless lock");
+        Rule school = new Rule().withRepeatTimes(31, 0, 0);
+        Rule weekend = new Rule().withRepeatTimes(96, 0, 0);
+        equal(2, Rule.continuousSchedule(Arrays.asList(school), weekend).size(), "weekday and weekend combination");
+        weekend.enabled = false;
+        equal(0, Rule.continuousSchedule(Arrays.asList(weekend), school).size(), "ignore disabled schedules");
+        equal(0, Rule.continuousSchedule(Arrays.asList(school), weekend).size(), "disabling is always possible");
+        equal(0, Rule.continuousSchedule(Arrays.asList(school), first).size(), "one-time does not repeat");
+        System.out.println("Scheduling and weekly continuity assertions passed");
 
     }
 

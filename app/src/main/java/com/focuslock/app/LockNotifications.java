@@ -14,6 +14,7 @@ final class LockNotifications {
     static final String OPEN_HARD = "com.focuslock.app.SHOW_HARD_LOCK";
     static final String OPEN_SOFT = "com.focuslock.app.SHOW_SOFT_LOCK";
     static final String OPEN_SOFT_BREAK = "com.focuslock.app.SHOW_SOFT_BREAK";
+    static final String RESUME_SOFT = "com.focuslock.app.RESUME_SOFT";
     static final String SOFT_CHANNEL = "soft_lock_session";
     private static final int SOFT_ID = 83;
     private static final int COMPLETION_ID = 86;
@@ -102,11 +103,13 @@ final class LockNotifications {
         Notification.Builder notification = timer(context, SOFT_CHANNEL,
                 session.test ? "Soft Lock test" : paused ? "Emergency break" : "Soft Lock",
                 System.currentTimeMillis() + countdown, true).setTimeoutAfter(remaining);
-        if (!session.test && !paused && EmergencyBreaks.current(context).available(SystemClock.elapsedRealtime())) {
-            PendingIntent emergency = PendingIntent.getBroadcast(context, 24,
-                    new Intent(context, AlarmReceiver.class).setAction(OPEN_SOFT_BREAK),
+        if (!session.test && (paused || EmergencyBreaks.current(context).available(SystemClock.elapsedRealtime()))) {
+            Intent action = new Intent(context, AlarmReceiver.class)
+                    .setAction(paused ? RESUME_SOFT : OPEN_SOFT_BREAK)
+                    .putExtra("session", new SoftStore(context).sessionId());
+            PendingIntent control = PendingIntent.getBroadcast(context, 24, action,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            notification.addAction(new Notification.Action.Builder(null, "Emergency break", emergency).build());
+            notification.addAction(new Notification.Action.Builder(null, paused ? "Resume" : "Emergency break", control).build());
         }
         manager.notify(SOFT_ID, notification.build());
     }
