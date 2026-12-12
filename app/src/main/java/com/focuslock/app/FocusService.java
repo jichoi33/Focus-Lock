@@ -27,6 +27,7 @@ import java.util.UUID;
 public final class FocusService extends Service {
     static final String CHANNEL = "focus_session";
     static final String END_TEST = "com.focuslock.app.END_HARD_TEST";
+    static final String EXTEND_LABEL = "Add " + DurationLabels.elapsed(Rule.EXTEND_BY);
     private static final String EXTEND = "com.focuslock.app.EXTEND";
     private static final String CONFIRM = "com.focuslock.app.CONFIRM_EXTEND";
     private static final String CANCEL = "com.focuslock.app.CANCEL_EXTEND";
@@ -313,7 +314,7 @@ public final class FocusService extends Service {
             builder = LockNotifications.timer(this, CHANNEL, title, end, false);
             if (end == 0 && "Hard Lock".equals(title)) builder.setContentText("No scheduled unlock in the preview window");
             if (testing) builder.addAction(action("End test", END_TEST, 24, null));
-            if (token != null) builder.addAction(action("Add 10 min", EXTEND, 22, token));
+            if (token != null) builder.addAction(action(EXTEND_LABEL, EXTEND, 22, token));
         }
         if (Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);

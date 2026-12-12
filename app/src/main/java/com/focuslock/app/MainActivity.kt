@@ -105,7 +105,7 @@ internal val focusDays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 internal fun repeatingDaysLabel(mask: Int): String = repeatDayPresets[mask]
     ?: focusDays.filterIndexed { index, _ -> mask and (1 shl index) != 0 }.joinToString(", ")
 
-internal fun durationLabel(total: Int): String = DurationLabels.summary(total)
+internal fun durationLabel(total: Int): String = DurationLabels.fromMinutes(total)
 
 class MainActivity : ComponentActivity() {
     private lateinit var hardStore: FocusStore
@@ -825,12 +825,7 @@ class MainActivity : ComponentActivity() {
         fun conflict(at: SessionClock, breaks: EmergencyBreaks) = hardStore.state(at).nextStart
             ?.start?.takeIf { it < at.wall + breaks.duration(at.elapsed) }
         val nextHard = conflict(clock, b)
-        val seconds = (b.duration(now) + 999) / 1000
-        val duration = when {
-            seconds < 60 -> "$seconds sec"
-            seconds % 60 == 0L -> durationLabel((seconds / 60).toInt())
-            else -> "${seconds / 60} min ${seconds % 60} sec"
-        }
+        val duration = DurationLabels.remaining(b.duration(now))
         val warning = nextHard?.let {
             "\n" + ClockLabels.deadline(it, clock.wall, use24Hour, "Hard Lock starts") + "."
         }.orEmpty()

@@ -179,6 +179,8 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
     val maximumMinutes = if (hours >= 24) 0 else 59
     val rowHeight = with(LocalDensity.current) { (36.sp.toDp() + 12.dp).coerceAtLeast(48.dp) }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        TimerValue(durationLabel(total), size = 28, centered = true)
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
             for (label in if (singleColumn) listOf("Hours") else listOf("Hours", "Minutes")) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -191,7 +193,7 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
             Row(Modifier.fillMaxWidth()) {
                 NumberWheel("Hours", hourStep, 0..DurationLabels.stepFor(Rule.MAX_LOCK_MINUTES / 60),
                     rowHeight, Modifier.weight(1f), onSettled = { singleColumn = it > 24 },
-                    format = { DurationLabels.hoursAt(it).toString() }) { step ->
+                    format = { DurationLabels.hoursAt(it).toString().padStart(2, '0') }) { step ->
                     val nextHours = DurationLabels.hoursAt(step)
                     val nextMinutes = if (nextHours >= 24) 0 else minutes
                     onChange(DurationInput.of((nextHours * 60 + nextMinutes).coerceAtLeast(1)))

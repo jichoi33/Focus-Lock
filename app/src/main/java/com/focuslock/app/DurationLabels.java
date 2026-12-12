@@ -6,13 +6,16 @@ import java.util.Locale;
 final class DurationLabels {
     private DurationLabels() {}
 
-    static String summary(int minutes) {
-        if (minutes < 60) return minutes + " min";
-        String hours = minutes / 60 + " hr";
-        return minutes % 60 == 0 ? hours : hours + " " + minutes % 60 + " min";
+    static String fromMinutes(int minutes) { return formatSeconds(minutes * 60L); }
+
+    static String elapsed(long millis) { return formatSeconds(Math.max(0L, millis) / 1000); }
+
+    // Round up only for a live timer, so it never shows zero before the deadline.
+    static String remaining(long millis) {
+        return formatSeconds(millis <= 0 ? 0L : 1L + (millis - 1) / 1000);
     }
 
-    static String countdown(long seconds) {
+    private static String formatSeconds(long seconds) {
         return String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
     }
 

@@ -29,7 +29,7 @@
 3. Open Focus Lock, choose a mode, and follow the permission prompts. If Android blocks the Soft Lock service for a sideloaded app, open Focus Lock's Android **App info** screen and choose **Allow restricted settings** from the menu.
 4. Choose **Settings → 1-minute test** from the mode you want to try. For Hard Lock, wake the screen and expand the lock screen notification to find **End test**. For Soft Lock, choose an app or website if the Blocklist is empty. After setup, confirm **Start test**. You can end the test in the app or on the block screen.
 
-Tap the duration to scroll **Hours** and **Minutes**. Hard Lock starts at **1 hr** by default and Soft Lock at **24 hr**. Above 24 hours, the wheel advances in 24-hour steps up to **168 hr**. The timer uses total hours, so 31 hours left appears as **31:00:00**.
+Tap the duration to scroll **Hours** and **Minutes**. Hard Lock defaults to **01:00:00** and Soft Lock to **24:00:00**. Above 24 hours, the wheel advances in 24-hour steps up to **168:00:00**. Durations use hours, minutes and seconds throughout the app. For example, 31 hours and 5 minutes appear as **31:05:00**.
 
 To update without opening a browser, choose **Settings → Check for updates**, then **Download** and **Install**. If Android requires permission, choose **Allow installation**, grant it, then return and tap **Install**. Focus Lock rechecks the downloaded file after a screen rotation or permission change. You can also open the latest signed APK over your existing release. Android uses the app ID and signing certificate to decide whether it can install the update in place. Enable lock screen notifications if you want to see the Hard Lock countdown.
 
@@ -57,7 +57,7 @@ Soft Lock makes Hard Lock schedules read-only, including during emergency breaks
 
 Tap an inactive schedule to edit it, or use its switch to turn it on or off. If a lock is due but not running, open **Schedules** to restore the required access. The five-minute reminder shows the final unlock time for consecutive schedules. Android power-saving settings can delay it.
 
-**Add 10 min** usually takes one tap. If the extension would run into a scheduled lock and keep the phone locked longer than expected, check the new unlock time and choose **Extend** or **Cancel**. For example, extending a timer that ends at 21:55 into a 22:00–07:00 schedule keeps the phone locked until the next morning.
+**Add 00:10:00** usually takes one tap. If the extension would run into a scheduled lock and keep the phone locked longer than expected, check the new unlock time and choose **Extend** or **Cancel**. For example, extending a timer that ends at 21:55 into a 22:00–07:00 schedule keeps the phone locked until the next morning.
 
 ### Emergency breaks
 

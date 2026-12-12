@@ -33,11 +33,6 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun CompletionScreen(protectedMillis: Long, onDone: () -> Unit) {
-    val headline = when {
-        protectedMillis <= 0 -> "Nicely done."
-        protectedMillis < Rule.MINUTE -> "Less than 1 min focused"
-        else -> "${durationLabel((protectedMillis / Rule.MINUTE).toInt())} focused"
-    }
     Box(
         Modifier.fillMaxSize().clipToBounds().focusRainbow().safeDrawingPadding(),
         contentAlignment = Alignment.Center
@@ -53,8 +48,14 @@ internal fun CompletionScreen(protectedMillis: Long, onDone: () -> Unit) {
                 ) {
                     CompletionMark()
                     Spacer(Modifier.height(12.dp))
-                    Text(headline, Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
+                    if (protectedMillis > 0) {
+                        TimerValue(DurationLabels.elapsed(protectedMillis),
+                            Modifier.semantics { heading() }, size = 40, centered = true)
+                        Text("Focused", style = MaterialTheme.typography.titleMedium)
+                    } else {
+                        Text("Nicely done.", Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))

@@ -167,7 +167,7 @@ private fun HardWorkspace(activity: MainActivity, state: FocusSnapshot) {
                         extend(plan)
                     }
                 }
-                TextButton(onClick = { extend() }) { Text("Add 10 min") }
+                TextButton(onClick = { extend() }) { Text(FocusService.EXTEND_LABEL) }
             }
         }
     } else {
@@ -234,9 +234,9 @@ private fun SessionCard(duration: DurationInput, edit: () -> Unit, label: String
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Edit duration", onClick = edit),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(duration.total?.let(::durationLabel) ?: "Set time", Modifier.weight(1f),
-                    style = TextStyle(fontSize = 48.sp, lineHeight = 54.sp, letterSpacing = (-2).sp,
-                        fontWeight = FontWeight.Medium, fontFeatureSettings = "'tnum'"))
+                val total = duration.total
+                if (total == null) Text("Set time", Modifier.weight(1f))
+                else TimerValue(durationLabel(total), Modifier.weight(1f), size = 48)
                 Symbol("Chev", tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             rules?.invoke()
@@ -392,6 +392,24 @@ internal fun SwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> 
 internal fun InsetDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp),
     color = MaterialTheme.colorScheme.outlineVariant)
 
+// Size the entire clock once per digit count. Seconds can change without shifting the layout.
+@Composable
+internal fun TimerValue(clock: String, modifier: Modifier = Modifier,
+                        size: Int = 44, centered: Boolean = false) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart) {
+        val style = remember(clock.length, size, constraints.maxWidth, measurer) {
+            val base = TextStyle(fontSize = size.sp, fontWeight = FontWeight.Medium,
+                letterSpacing = (-1).sp, fontFeatureSettings = "'tnum'")
+            val sample = "8".repeat(clock.length - 6) + ":88:88"
+            val width = measurer.measure(sample, base, softWrap = false).size.width.coerceAtLeast(1)
+            val scale = (constraints.maxWidth.toFloat() / width).coerceIn(0.1f, 1f)
+            base.copy(fontSize = (size * scale).sp, lineHeight = (size * 1.2f * scale).sp)
+        }
+        Text(clock, style = style, maxLines = 1, softWrap = false)
+    }
+}
+
 @Composable
 private fun RunningCard(title: String?, end: Long, detail: String?, showCountdown: Boolean = true,
                         actions: @Composable RowScope.() -> Unit) {
@@ -405,20 +423,7 @@ private fun RunningCard(title: String?, end: Long, detail: String?, showCountdow
                     value = SystemClock.elapsedRealtime()
                 }
             }
-            val seconds = ((end - time + 999) / 1000).coerceAtLeast(0)
-            val clock = DurationLabels.countdown(seconds)
-            val measurer = rememberTextMeasurer()
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val style = remember(clock.length, constraints.maxWidth, measurer) {
-                    val base = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.Medium,
-                        letterSpacing = (-1).sp, fontFeatureSettings = "'tnum'")
-                    val sample = "8".repeat(clock.length - 6) + ":88:88"
-                    val width = measurer.measure(sample, base, softWrap = false).size.width
-                    val scale = (constraints.maxWidth.toFloat() / width).coerceIn(0.32f, 1f)
-                    base.copy(fontSize = (44f * scale).sp, lineHeight = (54f * scale).sp)
-                }
-                Text(clock, style = style, maxLines = 1)
-            }
+            TimerValue(DurationLabels.remaining(end - time))
         }
         detail?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
         Row(verticalAlignment = Alignment.CenterVertically) { actions() }

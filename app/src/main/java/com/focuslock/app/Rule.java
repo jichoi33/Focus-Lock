@@ -14,7 +14,7 @@ final class Rule {
     static final int MAX_LOCK_MINUTES = MAX_LOCK_DAYS * DAY;
     static final long MINUTE = 60_000L;
     static final String QUICK_ID = "quick";
-    private static final long EXTEND_BY = 10 * MINUTE;
+    static final long EXTEND_BY = 10 * MINUTE;
 
     String id = UUID.randomUUID().toString();
     String name;

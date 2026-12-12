@@ -49,10 +49,7 @@ private fun readStats(history: FocusHistory, allTime: Boolean): StatsReport {
         days.sumOf { it.breaks }, days.count { it.millis > 0 }, days)
 }
 
-private fun focusTime(millis: Long): String {
-    val seconds = millis / 1000
-    return if (seconds < 60) "$seconds sec" else durationLabel((seconds / 60).toInt())
-}
+private fun focusTime(millis: Long): String = DurationLabels.elapsed(millis)
 
 @Composable
 internal fun StatisticsDialog(activity: MainActivity, mode: FocusMode, close: () -> Unit) {
@@ -84,7 +81,7 @@ internal fun StatisticsDialog(activity: MainActivity, mode: FocusMode, close: ()
             TimerCard {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Caption("Protected time")
-                    Text(focusTime(report.protectedMillis), style = MaterialTheme.typography.headlineLarge)
+                    TimerValue(focusTime(report.protectedMillis), size = 32)
                 }
                 if (!allTime) FocusChart(report.days)
             }
