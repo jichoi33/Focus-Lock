@@ -31,6 +31,7 @@ internal object SkySites {
 @Composable
 internal fun rememberSky(visible: Boolean = true): State<SkyClock> {
     val app = LocalContext.current.applicationContext
+    LaunchedEffect(app) { LandscapeArt.load(app) }
     val owner = LocalLifecycleOwner.current
     fun current(sites: Map<String, SkyClock.Site>) = SkyClock.at(Instant.now(), ZoneId.systemDefault(), sites)
     val initial = remember { current(SkySites.cached.orEmpty()) }

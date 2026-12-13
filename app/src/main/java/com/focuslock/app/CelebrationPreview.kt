@@ -22,7 +22,7 @@ internal fun CelebrationPreview(initialMode: FocusMode, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     HorizontalPager(pager, Modifier.fillMaxSize()) { index ->
         val sample = samples[index].copy(hasNext = index < samples.lastIndex)
-        CompletionScreen(sample) {
+        CompletionScreen(sample, playing = index == pager.settledPage) {
             if (sample.hasNext) scope.launch { pager.animateScrollToPage(index + 1) }
             else close()
         }

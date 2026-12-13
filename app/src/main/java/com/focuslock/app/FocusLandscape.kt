@@ -2,58 +2,76 @@ package com.focuslock.app
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp as mix
-import kotlin.math.min
-import kotlin.math.sin
-import kotlin.math.cos
-import kotlin.math.PI
+import kotlin.math.*
 import kotlin.random.Random
 
-/** Coordinates use a 342-unit shore, with water at y = 0. Paths are built once per theme. */
+/** All scenes share these projection rules, including the point where the trail meets the summit. */
+internal class LandscapeFrame(width: Float, val top: Float, val space: Float, clock: SkyClock) {
+    val shore = top + space * .625f
+    val ridgeHeight = min(space * .50f, width * .392f).roundToInt().coerceAtLeast(1)
+    val summit = Offset(width * .715f, shore - ridgeHeight * .865f)
+    val unit = min(width / 360f, space / 234f)
+    val daylight = ((clock.altitude + 7f) / 20f).coerceIn(0f, 1f)
+    val twilight = (1f - abs(clock.altitude - 1f) / 12f).coerceIn(0f, 1f)
+    val light = if (clock.day) 1f else (.5 - .5 * cos(2 * PI * clock.phase)).toFloat()
+    val visibility = (abs(clock.altitude + .833f) / 1.8f).coerceIn(0f, 1f)
+    val body: Offset
+    init {
+        val arc = sin(PI * clock.progress).toFloat()
+        val elevation = if (clock.day) sin(clock.altitude * (PI / 180)).toFloat() else arc
+        val lift = ridgeHeight * (.44f + .47f * arc + .22f * elevation) + space * .075f
+        body = Offset(width * mix(.083f, .917f, clock.progress), max(top + 20f * unit, shore - lift))
+    }
+}
+
 internal class FocusLandscape(private val dark: Boolean) {
-    private val lakeside = RidgeSet(true, dark)
-    private val peaks = RidgeSet(false, dark)
     private val surface = if (dark) Color(0xFF0D1729) else Color(0xFFF4F7FD)
-    private val stars = Random(1771).let { r ->
-        List(50) { Offset(r.nextFloat() * 342, -25f - r.nextFloat() * 92) }
+    private val stars = Random(1771).let { random ->
+        List(82) { Offset(random.nextFloat(), random.nextFloat()) }
     }
-    // Batch reflections by depth and tint so a drag only replays a few paths.
-    private val fine = Stroke(width = .6f)
-    private val bright = Stroke(width = .9f)
+    private val reflection = Random(62).let { random ->
+        List(8) { band ->
+            Path().apply {
+                repeat(39) {
+                    val y = (band + random.nextFloat()) * 12f
+                    val x = (random.nextFloat() - .5f) * (22f + y * 1.22f)
+                    val length = 1f + random.nextFloat() * (3f + .12f * y)
+                    moveTo(x - length, y)
+                    quadraticTo(x, y - .23f, x + length, y)
+                }
+            }
+        }
+    }
     private val ripples = Random(89).let { r ->
-        List(10) { index ->
+        List(6) { i ->
             Path().apply {
-                repeat(20) {
-                    val x = r.nextFloat() * 342
-                    val y = (index / 2 + r.nextFloat()) * 10.8f
+                repeat(72) {
+                    val x = r.nextFloat() * 360f
+                    val y = (i / 2 + r.nextFloat()) * 32f
+                    val l = 1f + r.nextFloat() * (6f + .46f * y)
                     moveTo(x, y)
-                    lineTo(x + 2 + r.nextFloat() * 22, y)
+                    quadraticTo(x + .38f * l, y + .48f, x + l, y)
                 }
             }
         }
     }
-    private val glints = Random(91).let { r ->
-        List(6) { index ->
-            Path().apply {
-                repeat(11) { i ->
-                    val d = index * 11 + i
-                    val x = (r.nextFloat() - .5f) * (14 + d * .52f)
-                    val y = 1 + d * .66f
-                    val width = 1f + ((d * 29) % 17) * .55f
-                    moveTo(x - width, y)
-                    lineTo(x + width, y)
-                }
-            }
-        }
+    private val cloud = Path().apply {
+        moveTo(-58f, 61f)
+        quadraticTo(-4f, 66f, 24f, 73f)
+        quadraticTo(41f, 72f, 51f, 76f)
+        quadraticTo(81f, 83f, 113f, 84f)
+        quadraticTo(57f, 84f, 19f, 77f)
+        quadraticTo(-3f, 77f, -58f, 71f)
+        close()
+        moveTo(-28f, 80f)
+        quadraticTo(13f, 83f, 49f, 89f)
+        quadraticTo(11f, 87f, -28f, 83f)
+        close()
     }
     private val litFace = Path()
     private var lastPhase = Float.NaN
@@ -93,150 +111,107 @@ internal class FocusLandscape(private val dark: Boolean) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@with
-        val daylight = ((clock.altitude + 7f) / 20f).coerceIn(0f, 1f)
-        val twilight = (1f - kotlin.math.abs(clock.altitude - 1f) / 12f).coerceIn(0f, 1f)
-        val sky = lerp(if (dark) Color(0xFF111B35) else Color(0xFFDDE8FE),
-            if (dark) Color(0xFF101F37) else Color(0xFFE3F0FC), soft)
-        val quiet = lerp(if (dark) Color(0xFF142647) else Color(0xFFEAF0FE),
-            if (dark) Color(0xFF1A3456) else Color(0xFFF4F8FE), soft)
-        if ((!wide && (space < 88.dp.toPx() || w > h)) || top < 0 || space <= 0) {
-            drawRect(Brush.verticalGradient(listOf(sky, quiet, surface)))
+        val f = LandscapeFrame(w, top, space, clock)
+        val day = f.daylight
+        val night = 1f - day
+        val twilight = f.twilight
+        val sky = if (dark) lerp(Color(0xFF081332), Color(0xFF122946), day)
+            else lerp(Color(0xFFD6DFFB), Color(0xFFCFE6FF), day)
+        val warmth = if (dark) Color(0xFF453954) else Color(0xFFFFC7AD)
+        val high = lerp(sky, warmth, soft * (.16f + .59f * twilight + .11f * day))
+        val quiet = if (dark) lerp(Color(0xFF0D2250), Color(0xFF183C61), day)
+            else lerp(Color(0xFFE5ECFF), Color(0xFFE1F3FF), day)
+        val mid = lerp(quiet, if (dark) Color(0xFF514264) else Color(0xFFFFE5CF),
+            soft * (.22f + .52f * twilight + .61f * day))
+        if ((!wide && w > h) || space < 88.dp.toPx() || top < 0 || f.shore >= h) {
+            drawRect(Brush.verticalGradient(listOf(high, mid, surface)))
             return@with
         }
-        val horizon = top + space * .705f
-        val sy = min(space / 178f, w / 312f)
-        val sx = w / 342f
-        val unit = min(sx, sy)
-        // Keep all of the time-of-day contrast below the timer, even on short screens.
-        val night = if (dark) Color(0xFF2E3A6D) else Color(0xFF697AB4)
-        val noon = if (dark) Color(0xFF477DA2) else Color(0xFF97CEFA)
-        val upper = lerp(lerp(night, noon, daylight),
-            if (dark) Color(0xFF765A88) else Color(0xFFB6B5EA), twilight)
-        val glacier = lerp(if (dark) Color(0xFF56578E) else Color(0xFFABADE3),
-            if (dark) Color(0xFF7EB2C9) else Color(0xFFD3F0FF), daylight)
-        val shore = lerp(if (dark) Color(0xFF855F83) else Color(0xFFD5ABCB),
-            if (dark) Color(0xFFDFC093) else Color(0xFFFFE8B9), daylight)
-        val flare = lerp(if (dark) Color(0xFFC3849F) else Color(0xFFFFCAD3),
-            if (dark) Color(0xFFF7986D) else Color(0xFFFFB579), soft)
-        val lower = lerp(lerp(glacier, shore, soft), flare, twilight)
-        drawRect(surface)
-        // A long, eased gradient avoids a horizontal band or a hard edge behind the moon.
-        val start = (top - min(104.dp.toPx(), space * .45f)).coerceAtLeast(1f)
-        val offset = start / horizon
-        fun stop(fraction: Float) = offset + fraction * (1f - offset)
-        drawRect(Brush.verticalGradient(
-            0f to sky,
-            offset to quiet,
-            stop(.18f) to lerp(quiet, upper, .085f),
-            stop(.35f) to lerp(quiet, upper, .46f),
-            stop(.5f) to lerp(quiet, upper, .86f),
-            stop(.61f) to upper,
-            stop(.7f) to lerp(upper, lower, .1f),
-            stop(.86f) to lerp(upper, lower, .62f),
-            1f to lower, endY = horizon), size = Size(w, horizon))
-        // Both modes share the same sky. Mountains move independently in the foreground.
-        val arc = sin(PI * clock.progress).toFloat()
-        val x = mix(32f, 310f, clock.progress) * sx
-        // Seasonal noon altitude changes the peak. Reserve enough clearance for the
-        // hills and let the disc slip behind them at the ends of the arc.
-        val elevation = if (clock.day) sin(clock.altitude.coerceAtLeast(0f) * (PI / 180)).toFloat() else arc
-        val lift = 37f + 46f * arc + 23f * elevation
-        val y = maxOf(top + 22f * unit, horizon - sy * lift)
-        val visibility = (kotlin.math.abs(clock.altitude + .833f) / 1.8f).coerceIn(0f, 1f)
-        val lakeDepth = space * .295f
-        val water = lerp(upper, lower, .66f)
-        drawRect(Brush.verticalGradient(listOf(water, surface), startY = horizon, endY = horizon + lakeDepth),
-            topLeft = Offset(0f, horizon - 1f), size = Size(w, lakeDepth + 2f))
-        val light = if (clock.day) 1f else (.5 - .5 * cos(2 * PI * clock.phase)).toFloat()
-        if (daylight < 1f) withTransform({ translate(0f, horizon); scale(sx, sy, Offset.Zero) }) {
-            stars.forEachIndexed { i, p ->
-                drawCircle(Color.White, if (i % 9 == 0) .98f else .55f, p, .84f * (1f - daylight))
+        val blue = lerp(if (dark) Color(0xFF0C367C) else Color(0xFF6577BC),
+            if (dark) Color(0xFF296C9E) else Color(0xFF86C8FA), day)
+        val pink = lerp(if (dark) Color(0xFF5A558E) else Color(0xFF918DC9),
+            if (dark) Color(0xFFCD8082) else Color(0xFFFFAF91), day)
+        val upper = lerp(blue, pink, soft)
+        val below = lerp(lerp(Color(0xFF598CE2), Color(0xFFE5FAFF), day),
+            lerp(Color(0xFFE29AB4), Color(0xFFFFF0B9), day), soft)
+        val lower = lerp(below, lerp(Color(0xFFFFAFAC), Color(0xFFFFBF72), soft), twilight)
+        // Keep the low-contrast portion of the sky behind the timer and controls.
+        val boundary = (top - 28f * f.unit).coerceAtLeast(0f) / f.shore
+        fun stop(fraction: Float) = mix(boundary, 1f, fraction)
+        drawRect(Brush.verticalGradient(0f to high, boundary to mid,
+            stop(.30f) to lerp(mid, upper, .46f), stop(.54f) to upper,
+            stop(.80f) to lower, 1f to lower, endY = f.shore))
+        // Thin banks of high cloud pick up the light from the horizon.
+        if (day > 0f) {
+            val light = lerp(Color.White, Color(0xFFFFECD6), soft)
+            withTransform({ translate(0f, top); scale(w / 360f, space / 300f, Offset.Zero) }) {
+                drawPath(cloud, light, .43f * day)
+                translate(42f, 7f) { drawPath(cloud, light, .17f * day) }
+                translate(360f, 54f) { scale(-.86f, .74f, Offset.Zero) { drawPath(cloud, light, .47f * day) } }
             }
         }
-        withTransform({ translate(x, y); scale(unit, unit, Offset.Zero) }) {
+        if (night > 0f) stars.forEachIndexed { i, star ->
+            val fade = (.20f + star.y * 2.4f).coerceAtMost(1f)
+            drawCircle(Color.White, (if (i % 8 == 0) 1.05f else .58f) * f.unit,
+                Offset(star.x * w, mix(top, f.shore, star.y)), night * fade * .86f)
+        }
+        withTransform({ translate(f.body.x, f.body.y); scale(f.unit, f.unit, Offset.Zero) }) {
             if (clock.day) {
-                drawCircle(haze, 131f, Offset.Zero, alpha = visibility * (.4f + .6f * twilight))
-                drawCircle(halo, 56f, Offset.Zero, alpha = visibility)
-                drawCircle(sun, 21f, Offset.Zero, alpha = visibility)
+                drawCircle(haze, 131f, Offset.Zero, alpha = f.visibility * (.5f + .5f * twilight))
+                drawCircle(halo, 56f, Offset.Zero, alpha = f.visibility)
+                drawCircle(sun, 21f, Offset.Zero, alpha = f.visibility)
             } else {
-                drawCircle(cool, 125f, Offset.Zero, alpha = visibility * (.4f + .6f * light))
-                drawCircle(halo, 56f, Offset.Zero, alpha = visibility * .48f * light)
-                drawCircle(night, 21f, Offset.Zero, alpha = .18f * visibility)
-                drawPath(moonPath(clock), moon, alpha = visibility)
+                drawCircle(cool, 125f, Offset.Zero, alpha = f.visibility * (.4f + .6f * f.light))
+                drawCircle(halo, 56f, Offset.Zero, alpha = f.visibility * .48f * f.light)
+                drawCircle(blue, 21f, Offset.Zero, alpha = .17f * f.visibility)
+                drawPath(moonPath(clock), moon, alpha = f.visibility)
             }
         }
-        withTransform({ translate(0f, horizon); scale(sx, sy, Offset.Zero) }) {
-            if (soft < 1f) peaks.draw(this, -soft, 1f - soft)
-            if (soft > 0f) lakeside.draw(this, 1f - soft, soft)
+        val depth = h - f.shore
+        val lake = lerp(blue, lower, .27f + soft * .15f)
+        val water = lerp(if (dark) Color(0xFF0A2149) else Color(0xFF588BC5), lake, .19f)
+        drawRect(Brush.verticalGradient(listOf(lake, water), startY = f.shore, endY = h),
+            Offset(0f, f.shore), Size(w, depth))
+        LandscapeArt.current?.let { art ->
+            val tone = if (dark) .33f + night * .44f else night * .46f
+            val filter = if (tone < .006f) null else
+                ColorFilter.tint(Color(0xFF001339).copy(alpha = tone * .73f), BlendMode.SrcAtop)
+            val ridgeSize = IntSize(w.roundToInt(), f.ridgeHeight)
+            // The two transparent panoramas align at the waterline, even mid-swipe.
+            fun ridges(alpha: Float) {
+                if (soft < 1f) drawImage(art.summit, dstSize = ridgeSize, alpha = (1f - soft) * alpha, colorFilter = filter)
+                if (soft > 0f) drawImage(art.lake, dstSize = ridgeSize, alpha = soft * alpha, colorFilter = filter)
+            }
+            translate(top = f.shore - f.ridgeHeight) { ridges(1f) }
+            val squash = min(.53f, depth / f.ridgeHeight)
+            withTransform({
+                translate(0f, f.shore + f.ridgeHeight * squash)
+                scale(1f, -squash, Offset.Zero)
+            }) { ridges(.34f) }
+        }
+        val shine = f.light * f.visibility
+        val radius = min(w * .27f, depth * .71f)
+        val shimmer = if (clock.day) lerp(moon, Color(0xFFFFB24E), soft) else Color(0xFFCEEAFF)
+        val center = Offset(f.body.x, f.shore + radius * .23f)
+        clipRect(top = f.shore) {
+            drawCircle(Brush.radialGradient(listOf(shimmer.copy(.67f), shimmer.copy(0f)), center, radius),
+                radius, center, alpha = shine)
+        }
+        withTransform({ translate(0f, f.shore); scale(w / 360f, depth / 100f, Offset.Zero) }) {
             ripples.forEachIndexed { i, path ->
-                drawPath(path, if (i % 2 == 0) moon else quiet, .14f - (i / 2) * .03f, style = fine)
+                drawPath(path, if (i % 2 == 0) Color.White else Color(0xFF041C42), .25f, style = Stroke(.38f))
             }
-            translate(x / sx, 0f) {
-                glints.forEachIndexed { i, path ->
-                    drawPath(path, moon, (.65f - i * .11f) * light * visibility, style = bright)
+            translate(f.body.x * 360f / w, 0f) {
+                reflection.forEachIndexed { i, path ->
+                    drawPath(path, moon, (.96f - .07f * i) * shine, style = Stroke(.57f, cap = StrokeCap.Round))
                 }
             }
         }
-    }
-}
-
-private class RidgeSet(soft: Boolean, dark: Boolean) {
-    private val colors = when {
-        soft && dark -> listOf(0xFFB0767D,0xFF916170,0xFF5C4B69,0xFF3E3E5A,0xFF202F4D,0xFF10213A)
-        soft -> listOf(0xFFE5B8AA,0xFFD8A4A2,0xFFB797A5,0xFF9294B3,0xFF617DA2,0xFF375B88)
-        dark -> listOf(0xFF7973A2,0xFF595985,0xFF424D7A,0xFF303B68,0xFF192C50,0xFF0E1C39)
-        else -> listOf(0xFFA8A6D3,0xFF908EC4,0xFF757CB2,0xFF576A9E,0xFF425B8F,0xFF2A426D)
-    }.map { Color(it) }
-    private val ridges: List<Path>
-    private val snow = if (soft) null else Path().apply {
-        moveTo(191f,-56f);lineTo(228f,-96f);lineTo(256f,-63f);lineTo(231f,-86f)
-        lineTo(231f,-76f);lineTo(225f,-83f);lineTo(217f,-64f);lineTo(216f,-74f);close()
-    }
-    private val frost = if (dark) Color(0x99DDD8FF) else Color(0xC7F6F3FF)
-    private val paints = colors.map { Brush.verticalGradient(listOf(it, it.copy(.68f)), -83f, 0f) }
-
-    init {
-        val rows = if (soft) listOf(
-            listOf(76,58,70,52,34,42,37,31,35,24,36,49,60), listOf(45,63,43,55,41,27,20,28,19,24,29,40,50),
-            listOf(56,49,40,28,26,32,25,16,12,20,13,25,31), listOf(40,36,30,22,16,20,10,12,9,7,14,26,30),
-            listOf(35,30,19,18,12,8,3,2,3,6,8,18,19), listOf(22,19,10,9,3,0,0,0,0,0,3,8,13)
-        ) else listOf(
-            listOf(67,51,33,40,32,53,72,67,95,65,59,67,64), listOf(51,35,33,23,25,42,51,71,57,75,51,40,51),
-            listOf(38,27,23,19,34,25,39,28,40,33,53,42,34), listOf(30,21,19,13,19,23,15,21,35,25,33,44,41),
-            listOf(18,11,7,5,9,6,12,13,14,19,26,23,29), listOf(8,5,0,0,1,2,2,5,8,9,14,17,27)
-        )
-        val random = Random(1771)
-        ridges = rows.mapIndexed { i, points ->
-            Path().apply {
-                moveTo(-42f,0f)
-                for (x in -42..384) {
-                    val pos = x.coerceIn(0,342) / 28.5f
-                    val index = min(11, pos.toInt())
-                    val fraction = pos - index
-                    val blend = if (soft) fraction * fraction * (3 - 2 * fraction) else fraction
-                    val rough = (sin(x * .165f + i * 6) + .58f * sin(.4f * x + 2 * i) +
-                        (random.nextFloat() - .5f) * .95f) * (if (soft) .7f else 1.9f) * (1 - i * .08f)
-                    val height = (mix(points[index].toFloat(), points[index + 1].toFloat(), blend) + rough)
-                        .coerceAtLeast(0f)
-                    if (i > 3 && height > 3 && random.nextFloat() < .35f) {
-                        val r = random.nextFloat()
-                        val tree = 1.7f + r*r*(if (i == 4) 4f else 10f)
-                        lineTo(x - tree * .2f, -height)
-                        lineTo(x.toFloat(), -height - tree)
-                        lineTo(x + tree * .2f, -height)
-                    } else lineTo(x.toFloat(), -height)
-                }
-                lineTo(384f,0f);close()
-            }
-        }
-    }
-
-    fun draw(scope: DrawScope, pan: Float, opacity: Float) = with(scope) {
-        ridges.forEachIndexed { i, ridge ->
-            translate(pan * (6 + 6 * i), 0f) {
-                drawPath(ridge, paints[i], alpha = opacity)
-                if (i == 0 && snow != null) drawPath(snow, frost, alpha = opacity)
-            }
-        }
+        // Leave a clear backdrop for the navigation row and the primary action.
+        val actions = (top + space).coerceIn(f.shore, h)
+        val fade = if (wide) .29f else .90f
+        drawRect(Brush.verticalGradient(0f to surface.copy(0f), .46f to surface.copy(.08f),
+            .8f to surface.copy(fade * .63f), 1f to surface.copy(fade),
+            startY = f.shore, endY = actions))
     }
 }

@@ -58,7 +58,7 @@ internal fun FocusWorkspace(activity: MainActivity) {
     if (result != null && !dialogOpen) {
         val done = { activity.dismissCompletion(result) }
         BackHandler(onBack = done)
-        CompletionScreen(result, done)
+        CompletionScreen(result, onDone = done)
         return
     }
     // Real results take priority. The preview has no access to the completion store.
@@ -122,7 +122,7 @@ internal fun FocusWorkspace(activity: MainActivity) {
             Dialog(onDismissRequest = done,
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
             ) {
-                CompletionScreen(result, done)
+                CompletionScreen(result, onDone = done)
             }
         }
     }

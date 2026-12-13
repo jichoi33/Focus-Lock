@@ -20,9 +20,12 @@ internal object BlockBackdrop {
     private val night by lazy { FocusLandscape(true) }
 
     @JvmStatic fun prepare(context: Context) {
-        if (SkySites.cached != null) return
+        if (SkySites.cached != null && LandscapeArt.current != null) return
         val app = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch { SkySites.load(app) }
+        CoroutineScope(Dispatchers.IO).launch {
+            SkySites.load(app)
+            LandscapeArt.load(app)
+        }
     }
 
     @JvmStatic fun draw(canvas: Canvas, width: Int, height: Int, free: Int, density: Float, dark: Boolean) {
