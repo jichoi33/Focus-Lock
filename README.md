@@ -19,7 +19,9 @@
 
 Focus Lock opens on **Soft Lock**. Swipe right across the timer to switch to **Hard Lock** and left to return. You can also tap either tab. Switching views leaves both timers and any running locks unchanged.
 
-Soft Lock opens on a sunrise over water. Hard Lock shows a moonlit mountain valley. As a session progresses, the light and the position of the sun or moon change. The countdown gives the exact time remaining. On short screens the landscape makes room for the controls.
+Soft Lock looks out over a lake and wooded hills. Hard Lock overlooks snowy peaks. Both share a sky that follows your local time. At sunset the moon takes over and crosses the sky until sunrise. Its phase follows the lunar cycle. Its path illustrates the night, so it can be visible even when the actual moon is below the horizon.
+
+Focus Lock estimates sunrise and sunset from the date and a representative city in your phone’s time zone. Times can differ from your location. A fixed UTC offset uses an equatorial estimate. The sky works offline without location permission and has no effect on lock deadlines.
 
 | Mode | What it does | What Android needs |
 | --- | --- | --- |
@@ -33,13 +35,15 @@ Soft Lock opens on a sunrise over water. Hard Lock shows a moonlit mountain vall
 3. Open Focus Lock, choose a mode, and follow the permission prompts. If Android blocks the Soft Lock service for a sideloaded app, open Focus Lock's Android **App info** screen and choose **Allow restricted settings** from the menu.
 4. Choose **Settings → 1-minute test** from the mode you want to try. For Hard Lock, wake the screen and expand the lock screen notification to find **End test**. For Soft Lock, choose an app or website if the Blocklist is empty. After setup, confirm **Start test**. You can end the test in the app or on the block screen.
 
-Tap the timer or **Edit time** to scroll **Hours** and **Minutes**. Hard Lock defaults to **01:00:00** and Soft Lock to **24:00:00**. At **24:00:00**, minutes stay at **00** and the hours wheel advances in 24-hour steps up to **168:00:00**. Durations use hours, minutes and seconds throughout the app. For example, 31 hours and 5 minutes appear as **31:05:00**.
+Tap the timer or **Edit time**. Scroll the hours wheel past **23** to choose **1 day** through **7 days**. Scroll back below **1 day** to see hours and minutes again. Each day adds exactly 24 elapsed hours. Hard Lock defaults to **01:00:00** and Soft Lock to **24:00:00**. Once applied, the timer shows total hours, minutes and seconds. For example, **2 days** appears as **48:00:00**.
 
 A small lock on a tab means that mode is running. An amber pause icon marks a Soft Lock break. A warning icon means enforcement needs attention.
 
 For Hard Lock, tap **Start** to check the unlock time. If another schedule extends the lock, the confirmation shows the final unlock time. Tap **Lock now** to begin.
 
 To update without opening a browser, choose **Settings → Check for updates**, then **Download** and **Install**. If Android requires permission, choose **Allow installation**, grant it, then return and tap **Install**. Focus Lock rechecks the downloaded file after a screen rotation or permission change. You can also open the latest signed APK over your existing release. Android uses the app ID and signing certificate to decide whether it can install the update in place. Enable lock screen notifications if you want to see the Hard Lock countdown.
+
+After a successful in-app update, Focus Lock removes the installed APK and older installers from its private cache. It retries on launch. If you cancel installation, the pending update can be reused. Files you downloaded separately in a browser stay in Downloads.
 
 ### Updating during a lock
 
@@ -94,7 +98,7 @@ Soft Lock automatically allows essential system functions, including recognized 
 
 ### Completion and statistics
 
-When a session ends, open Focus Lock or tap the completion notification. **Hard Lock** celebrates with fireworks over a mountain summit. **Soft Lock** shows butterflies and drifting petals around a flowering tree. Both say **You did it!** and show the recorded time, excluding emergency breaks. If both results are waiting, tap **Next** after Hard Lock to see Soft Lock with its own time.
+When a session ends, open Focus Lock or tap the completion notification. **Hard Lock** celebrates with fireworks over a mountain summit. **Soft Lock** sends lanterns up from the lake. Both use the same landscape, sky and theme as the timer. They say **You did it!** and show the recorded time, excluding emergency breaks. If both results are waiting, tap **Next** after Hard Lock to see Soft Lock with its own time.
 
 Open **Settings → Preview celebration** to see the current mode with a sample time. Swipe left to compare the other mode. **Done** or Back returns to Settings. Previews leave your locks, breaks and statistics unchanged. Both scenes stay still when system animations are disabled.
 
@@ -130,9 +134,9 @@ Use **JDK 17 or 21** and **Android SDK 35**. Open the project in Android Studio 
 
 Run the standalone Java regression tests with `bash tests/run.sh` on JDK 17 or later.
 
-To check swipes and rotation, install the APK on a fresh, unlocked phone emulator with no active locks. Run `python3 tests/android_smoke.py emulator-5554` with the serial from `adb devices`. The test opens the time editor, rotates the screen, cancels the edit and restores the emulator’s rotation settings. Add `--editors` to check the emergency break wheels and fixed minutes at 24 hours. Use `--capture <directory>` to save screenshots from the run.
+To check swipes and rotation, install the APK on a fresh, unlocked phone emulator with no active locks. Run `python3 tests/android_smoke.py emulator-5554` with the serial from `adb devices`. The test opens the time editor, rotates the screen, cancels the edit and restores the emulator’s rotation settings. Add `--editors` to check the emergency break wheels and the switch to a day wheel at 24 hours. Use `--capture <directory>` to save screenshots from the run.
 
-Jetpack Compose draws the home landscapes on the device. At completion, the final lighting fades into one of two bundled WebP illustrations with animated effects. The timer uses a numeric subset of [Inter](https://github.com/rsms/inter) under the [SIL Open Font License](app/src/main/assets/licenses/Inter-OFL.txt).
+Jetpack Compose draws the landscapes and celebrations on the device. The bundled [time zone coordinates](app/src/main/res/raw/sky_zones.txt) come from the public-domain [IANA time zone database](https://www.iana.org/time-zones) (2026b, `zone.tab` and aliases).
 
 On Windows, use `gradlew.bat`. APKs are generated under `app/build/outputs/apk/`. The release build produces an unsigned APK. The application ID is `com.focuslock.app.preview18`.
 

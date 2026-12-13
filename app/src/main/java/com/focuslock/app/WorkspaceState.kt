@@ -90,7 +90,6 @@ internal data class FocusSnapshot(
     val keyguardLocked: Boolean,
     val soft: SoftStore.Session,
     val softSessionId: String,
-    val softSceneSpan: Long,
     val secure: Boolean,
     val admin: Boolean,
     val alarms: Boolean,

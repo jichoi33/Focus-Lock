@@ -19,7 +19,12 @@ final class DurationLabels {
         return String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
     }
 
-    // Preserve the existing wheel increments above 24 hours.
+    // Only the picker uses days. The applied countdown stays in total hours.
+    static String wheelLabel(int step) {
+        if (step < 24) return step < 10 ? "0" + step : Integer.toString(step);
+        return step == 24 ? "1 day" : (step - 23) + " days";
+    }
+
     static int hoursAt(int step) { return step <= 24 ? step : (step - 23) * 24; }
     static int stepFor(int hours) { return hours <= 24 ? hours : 23 + hours / 24; }
 }

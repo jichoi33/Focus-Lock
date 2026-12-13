@@ -80,11 +80,12 @@ def check_editors(soft):
     shell("input keyevent BACK")
     soft = wait_for("24:00:00", "Edit time")
     shell("input", "tap", *center(soft, "Edit time"))
-    wheel = wait_for("Duration", "Hours", "Minutes", "24-hour steps")
-    assert any(n.get("content-desc") == "Minutes fixed at zero" for n in wheel)
+    wheel = wait_for("Duration", "Apply")
+    assert any(n.get("content-desc") == "Days" for n in wheel)
+    assert not any(n.get("content-desc") == "Minutes" for n in wheel)
     capture("duration-24h")
     shell("input keyevent BACK")
-    print("Emergency break wheels and fixed minutes passed", flush=True)
+    print("Emergency break wheels and day steps passed", flush=True)
 
 
 def run():

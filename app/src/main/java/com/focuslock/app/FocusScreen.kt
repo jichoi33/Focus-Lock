@@ -56,7 +56,6 @@ internal fun FocusWorkspace(activity: MainActivity) {
         activity.prompt != null || activity.hardStartReview != null
     val result = activity.completion?.takeUnless { hardActive || state.keyguardLocked }
     if (result != null && !dialogOpen) {
-        CelebrationBars(activity)
         val done = { activity.dismissCompletion(result) }
         BackHandler(onBack = done)
         CompletionScreen(result, done)
@@ -64,7 +63,6 @@ internal fun FocusWorkspace(activity: MainActivity) {
     }
     // Real results take priority. The preview has no access to the completion store.
     if (preview && !dialogOpen && !hardActive && !state.keyguardLocked) {
-        CelebrationBars(activity)
         CelebrationPreview(activity.mode) { activity.sheet = Sheet.Settings }
         return
     }
@@ -80,7 +78,7 @@ internal fun FocusWorkspace(activity: MainActivity) {
         Box(Modifier.fillMaxSize().background(colors.background).blur(softness),
             contentAlignment = Alignment.TopCenter) {
             val slots = remember { List(FocusMode.entries.size) { LandscapeSpace() } }
-            HomeScene(pager, slots, state, activity, !dialogOpen, Modifier.matchParentSize())
+            HomeScene(pager, slots, !dialogOpen, Modifier.matchParentSize())
             Column(Modifier.safeDrawingPadding().imePadding().widthIn(max = 540.dp).fillMaxSize()) {
                 WorkspaceHeader(
                     Modifier.padding(start = FocusDesign.gutter, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -124,7 +122,6 @@ internal fun FocusWorkspace(activity: MainActivity) {
             Dialog(onDismissRequest = done,
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
             ) {
-                CelebrationBars(activity)
                 CompletionScreen(result, done)
             }
         }

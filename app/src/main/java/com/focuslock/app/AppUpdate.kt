@@ -1,5 +1,6 @@
 package com.focuslock.app
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -24,6 +25,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import com.focuslock.app.UpdateCache.newer
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -34,7 +37,7 @@ import javax.net.ssl.HttpsURLConnection
 class UpdateFileProvider : FileProvider()
 
 private const val repository = "jichoi33/Focus-Lock"
-private val versionPattern = Regex("""\d{1,9}\.\d{1,9}\.\d{1,9}""")
+private val versionPattern = UpdateCache.VERSION.toRegex()
 private val cacheLock = Mutex()
 
 // Save only the expected release metadata. Rebuild the path and verify the bytes on every restore.
@@ -54,33 +57,24 @@ private val releaseSaver = listSaver<Release?, String>(
     }
 )
 
-private fun newer(version: String, installed: String): Boolean {
-    if (!versionPattern.matches(version) || !versionPattern.matches(installed)) return false
-    val current = installed.split('.').map(String::toInt)
-    val available = version.split('.').map(String::toInt)
-    val difference = available.indices.firstOrNull { available[it] != current[it] } ?: return false
-    return available[difference] > current[difference]
-}
-
 private fun installedVersion(context: Context) =
     requireNotNull(context.packageManager.getPackageInfo(context.packageName, 0).versionName)
 
 // This directory is private to the updater. Never delete a live transfer during rotation.
-internal fun cleanupUpdateCache(context: Context) {
+internal fun cleanupUpdateCache(context: Context, pending: BroadcastReceiver.PendingResult? = null) {
     val app = context.applicationContext
     CoroutineScope(Dispatchers.IO).launch {
-        cacheLock.withLock {
-            val dir = File(app.cacheDir, "updates")
-            val files = dir.listFiles() ?: return@withLock
-            val installed = try {
-                installedVersion(app)
-            } catch (_: PackageManager.NameNotFoundException) {
-                return@withLock
+        try {
+            // A fresh transfer may already hold the lock. Leave it alone and retry next launch.
+            withTimeoutOrNull(4000) {
+                cacheLock.withLock {
+                    UpdateCache.prune(File(app.cacheDir, "updates"), installedVersion(app))
+                }
             }
-            files.forEach { file ->
-                val version = file.name.removePrefix("Focus-Lock-").removeSuffix(".apk")
-                if (file.isFile && !newer(version, installed)) file.delete()
-            }
+        } catch (_: PackageManager.NameNotFoundException) {
+            // Android may still be refreshing the package record.
+        } finally {
+            pending?.finish()
         }
     }
 }

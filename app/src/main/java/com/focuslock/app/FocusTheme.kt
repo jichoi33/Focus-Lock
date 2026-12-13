@@ -160,48 +160,51 @@ internal fun TimerCard(modifier: Modifier = Modifier, content: @Composable Colum
 
 @Composable
 internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> Unit) {
-    val colors = MaterialTheme.colorScheme
     val total = value.total ?: 30
     val hours = total / 60
     val minutes = total % 60
     val hourStep = DurationLabels.stepFor(hours)
     val minimumMinutes = if (hours == 0) 1 else 0
+    val days = hours >= 24
+    val reveal by animateFloatAsState(if (days) 1f else 0f, tween(190), label = "Day wheel")
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        WheelLabels("Hours", "Minutes")
-        WheelRow(Modifier.widthIn(max = 320.dp)) { rowHeight ->
-            NumberWheel("Hours", hourStep, 0..DurationLabels.stepFor(Rule.MAX_LOCK_MINUTES / 60),
-                rowHeight, Modifier.weight(1f),
-                format = { DurationLabels.hoursAt(it).toString().padStart(2, '0') }) { step ->
-                val nextHours = DurationLabels.hoursAt(step)
-                val nextMinutes = if (nextHours >= 24) 0 else minutes
-                onChange(DurationInput.of((nextHours * 60 + nextMinutes).coerceAtLeast(1)))
-            }
-            // Preserve both columns when the next hour value jumps from 24 to 48.
-            if (hours >= 24) {
-                Box(Modifier.weight(1f).height(rowHeight * 3).clearAndSetSemantics {
-                    contentDescription = "Minutes fixed at zero"
-                }, contentAlignment = Alignment.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("00", style = MaterialTheme.typography.headlineLarge.copy(fontFamily = timerFace),
-                            fontWeight = FontWeight.Normal, color = colors.onSurfaceVariant)
-                        Symbol("Lock", modifier = Modifier.padding(start = 5.dp).size(14.dp),
-                            tint = colors.onSurfaceVariant)
+        // Reserve both label baselines. The pager under the finger is never recreated,
+        // even when a fling crosses the boundary between 23 hours and one day.
+        Box(Modifier.graphicsLayer { alpha = 1f - reveal }
+            .then(if (days) Modifier.clearAndSetSemantics {} else Modifier)) {
+            WheelLabels("Hours", "Minutes")
+        }
+        BoxWithConstraints(Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
+            val half = maxWidth / 2
+            WheelRow { rowHeight ->
+                NumberWheel(if (days) "Days" else "Hours", hourStep,
+                    0..DurationLabels.stepFor(Rule.MAX_LOCK_MINUTES / 60),
+                    rowHeight, Modifier.weight(1f), format = { step ->
+                        if (days && step < 24) "$step hours" else DurationLabels.wheelLabel(step)
+                    }) { step ->
+                    val nextHours = DurationLabels.hoursAt(step)
+                    val nextMinutes = if (nextHours >= 24) 0 else minutes
+                    onChange(DurationInput.of((nextHours * 60 + nextMinutes).coerceAtLeast(1)))
+                }
+                if (reveal < 1f) {
+                    // Clip the sliding column, keeping its content and touch target at normal scale.
+                    Box(Modifier.width(half * (1f - reveal)).height(rowHeight * 3)
+                        .graphicsLayer { clip = true; alpha = 1f - reveal }, contentAlignment = Alignment.CenterStart) {
+                        if (days) {
+                            Text("00", Modifier.requiredWidth(half).clearAndSetSemantics {},
+                                textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineLarge,
+                                color = MaterialTheme.colorScheme.primary)
+                        } else key(minimumMinutes) {
+                            NumberWheel("Minutes", minutes, minimumMinutes..59, rowHeight,
+                                Modifier.requiredWidth(half), format = { it.toString().padStart(2, '0') }) { next ->
+                                if (hours < 24) onChange(DurationInput.of(hours * 60 + next))
+                            }
+                        }
                     }
                 }
-            } else key(minimumMinutes) {
-                NumberWheel("Minutes", minutes, minimumMinutes..59, rowHeight,
-                    Modifier.weight(1f), format = { it.toString().padStart(2, '0') }) { next ->
-                    onChange(DurationInput.of(hours * 60 + next))
-                }
             }
         }
-        // Reserve the hint line so crossing 24 hours never moves the wheel.
-        val hint = when {
-            total == Rule.MAX_LOCK_MINUTES -> "Maximum duration"
-            hours >= 24 -> "24-hour steps"
-            else -> ""
-        }
-        Caption(hint)
+        Caption(if (total == Rule.MAX_LOCK_MINUTES) "Maximum duration" else "")
     }
 }
 
@@ -257,9 +260,7 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
         }
     }
     val measurer = rememberTextMeasurer()
-    val numeric = remember(range, label) { format(range.first).all(Char::isDigit) }
-    val face = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "'tnum'",
-        fontFamily = if (numeric) timerFace else MaterialTheme.typography.headlineLarge.fontFamily)
+    val face = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "'tnum'")
     BoxWithConstraints(modifier) {
         // Size to the widest item once, including AM/PM and the three-digit hour values.
         val style = remember(measurer, face, range, label, constraints.maxWidth) {
@@ -319,7 +320,7 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
                         alpha = 1f - .25f * distance
                     },
                     style = style, maxLines = 1, softWrap = false,
-                    fontWeight = if (selected && !numeric) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selected) colors.primary else colors.onSurfaceVariant)
             }
         }

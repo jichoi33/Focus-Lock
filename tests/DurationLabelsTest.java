@@ -17,6 +17,11 @@ public final class DurationLabelsTest {
         check("168:00:00", DurationLabels.fromMinutes(10080));
         check("168:02:03", DurationLabels.remaining(168L * 3600000 + 123000));
         check("10000:00:00", DurationLabels.elapsed(10000L * 3600000));
+        check("00", DurationLabels.wheelLabel(0));
+        check("23", DurationLabels.wheelLabel(23));
+        check("1 day", DurationLabels.wheelLabel(24));
+        check("2 days", DurationLabels.wheelLabel(25));
+        check("7 days", DurationLabels.wheelLabel(30));
         for (int hours = 0; hours <= 168; hours += hours < 24 ? 1 : 24) {
             int step = DurationLabels.stepFor(hours);
             if (DurationLabels.hoursAt(step) != hours) throw new AssertionError("wheel at " + hours);

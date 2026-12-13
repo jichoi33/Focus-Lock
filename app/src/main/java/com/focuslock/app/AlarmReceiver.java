@@ -70,6 +70,14 @@ public final class AlarmReceiver extends BroadcastReceiver {
     }
 
     @Override public void onReceive(Context context, Intent intent) {
+        handleEvent(context, intent);
+        // Restore lock state first. Keep the process alive until the IO task finishes.
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+            AppUpdateKt.cleanupUpdateCache(context, goAsync());
+        }
+    }
+
+    private static void handleEvent(Context context, Intent intent) {
         if (LockNotifications.RESUME_SOFT.equals(intent.getAction())) {
             EmergencyBreaks.resume(context, intent.getStringExtra("session"));
             return;
