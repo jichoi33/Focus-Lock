@@ -134,10 +134,10 @@ private fun WorkspaceHeader(modifier: Modifier = Modifier, onStatistics: () -> U
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Focus Lock", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
         IconButton(onClick = onStatistics) {
-            Symbol("Chart", "Statistics", tint = colors.onSurfaceVariant)
+            Symbol("Chart", "Statistics", Modifier.size(23.dp), tint = colors.onSurface)
         }
         IconButton(onClick = onSettings) {
-            Symbol("Sliders", "Settings", tint = colors.onSurfaceVariant)
+            Symbol("Sliders", "Settings", Modifier.size(23.dp), tint = colors.onSurface)
         }
     }
 }

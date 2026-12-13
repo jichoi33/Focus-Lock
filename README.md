@@ -98,9 +98,9 @@ Soft Lock automatically allows essential system functions, including recognized 
 
 ### Completion and statistics
 
-When a session ends, open Focus Lock or tap the completion notification. **Hard Lock** celebrates with fireworks over a mountain summit. **Soft Lock** sends lanterns up from the lake. Both use the same landscape, sky and theme as the timer. They say **You did it!** and show the recorded time, excluding emergency breaks. If both results are waiting, tap **Next** after Hard Lock to see Soft Lock with its own time.
+When a session ends, open Focus Lock or tap the completion notification. **Soft Lock** earns a gold medal as lanterns rise from the lake. **Hard Lock** earns a blue medal as fireworks bloom over the mountain. The sky follows the same local time as the timer. Both screens show **You did it!** and your focus time, excluding emergency breaks. If both results are waiting, tap **Next** after Hard Lock to see Soft Lock.
 
-Open **Settings → Preview celebration** to see the current mode with a sample time. Swipe left to compare the other mode. **Done** or Back returns to Settings. Previews leave your locks, breaks and statistics unchanged. Both scenes stay still when system animations are disabled.
+Open **Settings → Preview celebration** to try both scenes with sample times. Tap **Next** or swipe left to see the other mode. **Done** or Back returns to Settings. Previews leave your locks, breaks and statistics unchanged. Both scenes stay still when system animations are disabled.
 
 For Hard Lock, enable **Settings → Celebration on unlock** to see the result when you unlock within 12 hours of the session ending. On Android 10 and later, allow Focus Lock to display over other apps when prompted. If Android prevents the automatic launch, the notification and app still offer the celebration.
 

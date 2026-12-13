@@ -57,7 +57,7 @@ final class BlockCover extends ScrollView {
 
         heading = addText(29, 18);
         heading.setLetterSpacing(-.025f);
-        heading.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        heading.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
         heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         deadline = addText(16, 8);

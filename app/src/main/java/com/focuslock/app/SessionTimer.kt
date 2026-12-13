@@ -1,6 +1,7 @@
 package com.focuslock.app
 
 import android.os.SystemClock
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -53,12 +54,15 @@ private fun TimerLayout(
 internal fun TimerOption(label: String, icon: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clip(FocusDesign.segment).clickable(role = Role.Button, onClick = onClick)
-        .heightIn(min = 50.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        .heightIn(min = 54.dp).padding(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Symbol(icon, tint = colors.primary)
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-        Symbol("Chev", modifier = Modifier.size(17.dp), tint = colors.onSurfaceVariant)
+        Box(Modifier.size(36.dp).background(colors.primary.copy(.10f), FocusDesign.pill),
+            contentAlignment = Alignment.Center) {
+            Symbol(icon, tint = colors.primary)
+        }
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        Symbol("Chev", modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
     }
 }
 
@@ -73,9 +77,11 @@ internal fun SessionTimer(
             .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val total = duration.total
             if (total != null) TimerValue(durationLabel(total), size = 64, centered = true, accentSeconds = true)
-            Row(Modifier.padding(top = 6.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Symbol("Edit", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Row(Modifier.padding(top = 8.dp)
+                .background(MaterialTheme.colorScheme.surface.copy(.76f), FocusDesign.pill)
+                .heightIn(min = 36.dp).padding(horizontal = 15.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Symbol("Edit", modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(if (total == null) "Set time" else "Edit time", color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelLarge)
             }

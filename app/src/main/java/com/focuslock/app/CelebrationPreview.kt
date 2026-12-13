@@ -6,7 +6,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun CelebrationPreview(initialMode: FocusMode, close: () -> Unit) {
@@ -17,7 +19,12 @@ internal fun CelebrationPreview(initialMode: FocusMode, close: () -> Unit) {
     }
     BackHandler(onBack = close)
     val pager = rememberPagerState { samples.size }
+    val scope = rememberCoroutineScope()
     HorizontalPager(pager, Modifier.fillMaxSize()) { index ->
-        CompletionScreen(samples[index], close)
+        val sample = samples[index].copy(hasNext = index < samples.lastIndex)
+        CompletionScreen(sample) {
+            if (sample.hasNext) scope.launch { pager.animateScrollToPage(index + 1) }
+            else close()
+        }
     }
 }

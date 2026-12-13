@@ -23,6 +23,7 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -176,7 +177,7 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
         }
         BoxWithConstraints(Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
             val half = maxWidth / 2
-            WheelRow { rowHeight ->
+            WheelRow(clockColumns = if (reveal == 0f) 2 else 0) { rowHeight ->
                 NumberWheel(if (days) "Days" else "Hours", hourStep,
                     0..DurationLabels.stepFor(Rule.MAX_LOCK_MINUTES / 60),
                     rowHeight, Modifier.weight(1f), format = { step ->
@@ -219,12 +220,27 @@ internal fun WheelLabels(first: String, second: String) {
 }
 
 @Composable
-internal fun WheelRow(modifier: Modifier = Modifier, content: @Composable RowScope.(Dp) -> Unit) {
+internal fun WheelRow(modifier: Modifier = Modifier, clockColumns: Int = 0,
+                      content: @Composable RowScope.(Dp) -> Unit) {
     val rowHeight = with(LocalDensity.current) { (42.sp.toDp() + 10.dp).coerceAtLeast(52.dp) }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val colors = MaterialTheme.colorScheme
+        val fill = remember(colors) {
+            Brush.verticalGradient(listOf(colors.primaryContainer.copy(.76f), colors.surfaceContainerHighest))
+        }
         Spacer(Modifier.fillMaxWidth().height(rowHeight)
-            .background(colors.surfaceContainerHighest.copy(.82f), FocusDesign.segment))
+            .background(fill, FocusDesign.segment)
+            .border(1.dp, colors.primary.copy(.12f), FocusDesign.segment))
+        if (clockColumns > 1) {
+            // This is decoration, so taps on either side still go to the wheels.
+            Canvas(Modifier.fillMaxWidth().height(rowHeight)) {
+                val x = size.width / clockColumns
+                val radius = size.height * .044f
+                for (sign in -1..1 step 2) {
+                    drawCircle(colors.primary, radius, Offset(x, center.y + sign * size.height * .115f))
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth()) { content(rowHeight) }
     }
 }
@@ -281,8 +297,8 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
             modifier = Modifier.fillMaxWidth().height(rowHeight * 3)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithCache {
-                    val mask = Brush.verticalGradient(0f to Color.Transparent, .23f to Color.Black,
-                        .77f to Color.Black, 1f to Color.Transparent)
+                    val mask = Brush.verticalGradient(0f to Color.Transparent, .19f to Color.Black,
+                        .81f to Color.Black, 1f to Color.Transparent)
                     onDrawWithContent {
                         drawContent()
                         drawRect(mask, blendMode = BlendMode.DstIn)
@@ -317,7 +333,7 @@ internal fun NumberWheel(label: String, value: Int, range: IntRange, rowHeight: 
                         rotationX = -34f * position
                         scaleX = 1f - .17f * distance
                         scaleY = scaleX
-                        alpha = 1f - .25f * distance
+                        alpha = 1f - .16f * distance
                     },
                     style = style, maxLines = 1, softWrap = false,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
