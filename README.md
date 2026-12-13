@@ -98,7 +98,7 @@ Soft Lock automatically allows essential system functions and separate system Se
 
 When a session ends, open Focus Lock or tap the completion notification. The view from your timer carries over to **You did it!** and your focus time, excluding emergency breaks. Birds take flight over the lake for **Soft Lock**. A trail of light reaches the summit for **Hard Lock**. If both results are waiting, tap **Next** after Hard Lock to see Soft Lock.
 
-Open **Settings → Preview celebration** to try both scenes with sample times. Tap **Next** or swipe left to see the other mode. **Done** or Back returns to Settings. Previews leave your locks, breaks and statistics unchanged. A single touch vibration accompanies the animation if your phone supports it and touch feedback is enabled. Turning off system animations keeps the scene still and skips the celebration vibration.
+Open **Settings → Preview celebration** to try both scenes with sample times. Tap **Next** or swipe left to see the other mode. Each time a swipe settles, the visible celebration plays from the beginning. Swipe back to replay the first scene. **Done** or Back returns to Settings. Previews leave your locks, breaks and statistics unchanged. A single touch vibration accompanies the animation if your phone supports it and touch feedback is enabled. Turning off system animations keeps the scene still and skips the celebration vibration.
 
 For Hard Lock, enable **Settings → Celebration on unlock** to see the result when you unlock within 12 hours of the session ending. On Android 10 and later, allow Focus Lock to display over other apps when prompted. If Android prevents the automatic launch, the notification and app still offer the celebration.
 

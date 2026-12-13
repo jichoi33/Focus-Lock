@@ -33,28 +33,25 @@ internal data class CompletedLock(val mode: Int, val millis: Long, val hasNext: 
 }
 
 @Composable
-internal fun CompletionScreen(result: CompletedLock, playing: Boolean = true, onDone: () -> Unit) = key(result) {
-    val animate = !LocalInspectionMode.current && playing && ValueAnimator.areAnimatorsEnabled()
+internal fun CompletionScreen(result: CompletedLock, playHaptic: Boolean = true, onDone: () -> Unit) = key(result) {
+    val animate = !LocalInspectionMode.current && ValueAnimator.areAnimatorsEnabled()
     val entrance = remember(animate) { Animatable(if (animate) 0f else 1f) }
     val confirm = rememberCelebrationHaptic()
+    val hapticEnabled by rememberUpdatedState(playHaptic)
     LaunchedEffect(entrance) {
         if (!animate) return@LaunchedEffect
         var felt = false
         entrance.animateTo(1f, tween(2000, easing = LinearEasing)) {
             if (!felt && value >= ARRIVAL) {
                 felt = true
-                confirm()
+                if (hapticEnabled) confirm()
             }
         }
     }
-    // The pager keeps the outgoing page composed when the incoming one starts.
-    // Isolate the optional transition from the stable layout's remembered state.
-    val time = key(animate) {
-        if (animate) rememberInfiniteTransition(label = "Celebration").animateFloat(
-            initialValue = 0f, targetValue = 12f,
-            animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing)), label = "Sky and water"
-        ) else null
-    }
+    val time = if (animate) rememberInfiniteTransition(label = "Celebration").animateFloat(
+        initialValue = 0f, targetValue = 12f,
+        animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing)), label = "Sky and water"
+    ) else null
     val slot = remember { LandscapeSpace() }
     val base = if (isSystemInDarkTheme()) Color(0xFF0D1729) else Color(0xFFF4F7FD)
     BoxWithConstraints(Modifier.fillMaxSize().background(base), contentAlignment = Alignment.TopCenter) {

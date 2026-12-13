@@ -36,6 +36,23 @@ class PreviewTest {
         ui.onNodeWithText("Preview celebration").assertExists()
     }
 
+    @Test fun shortSwipeRecreatesTheCelebrationOnlyAfterSettling() {
+        openFromSoftLock()
+        val next = ui.onNodeWithText("Next")
+        val original = next.fetchSemanticsNode().id
+        ui.onRoot().performTouchInput {
+            down(center)
+            moveTo(center.copy(x = center.x * .8f), delayMillis = 120)
+        }
+        org.junit.Assert.assertEquals(original, next.fetchSemanticsNode().id)
+        ui.onRoot().performTouchInput {
+            advanceEventTime(300)
+            up()
+        }
+        ui.onNodeWithText("Soft Lock").assertIsDisplayed()
+        org.junit.Assert.assertNotEquals(original, next.fetchSemanticsNode().id)
+    }
+
     @Test fun swipeBothWaysAndRepeat() {
         openFromSoftLock()
         repeat(2) {
