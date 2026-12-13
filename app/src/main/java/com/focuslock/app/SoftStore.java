@@ -40,13 +40,21 @@ final class SoftStore {
     SoftStore(Context context) {
         this.context = context;
         prefs = context.getSharedPreferences("soft_lock", Context.MODE_PRIVATE);
-        if (!prefs.getBoolean("settings_selectable", false)) initializeSettingsChoice();
+        if (!prefs.getBoolean("settings_roles_checked", false)) initializeSettingsChoice();
     }
 
     // Preserve the old exemption once, keeping the session and saved choices independent.
     private void initializeSettingsChoice() {
-        Set<String> settings = AppCatalog.settingsApps(context);
-        SharedPreferences.Editor edit = prefs.edit().putBoolean("settings_selectable", true);
+        Set<String> settings = new HashSet<>(AppCatalog.settingsApps(context));
+        if (prefs.getBoolean("settings_selectable", false)) {
+            // 1.10.56 users could already choose Settings unless another role hid it.
+            settings.retainAll(AppCatalog.homeAndInstallerApps(context));
+        }
+        SharedPreferences.Editor edit = prefs.edit().putBoolean("settings_roles_checked", true);
+        if (settings.isEmpty()) {
+            edit.apply();
+            return;
+        }
         Set<String> defaults = settings;
         if (prefs.getBoolean("allowlist", false)) {
             Set<String> session = new HashSet<>(prefs.getStringSet("apps", Collections.emptySet()));

@@ -83,21 +83,16 @@ Tap **Allowlist** or **Blocklist** above **Start** to edit the rules. If the blo
 
 **Allowed apps** and **Blocked apps** list installed apps in the current Android profile, including system apps and apps without launcher icons. Search by app name or package name. You can select disabled apps in advance. Their rules apply when you enable them. Automatically allowed tools stay off the list. Soft Lock acts on visible app windows and does not stop background services. Uninstalled apps disappear from both lists and their counts. Choose **Done** and **Save** to remove old selections from your saved rules. During a search, bulk actions only affect matching results.
 
-**Android Settings** is a choice in both lists. It starts selected in **Allowlist** so existing sessions keep access after an update. Deselect it to restrict Settings in Allowlist, or select it in **Blocklist**. This applies to every screen in the Settings app, including Wi-Fi and accessibility. To check your choices, try the 1-minute test first.
+**Android Settings** appears at the top of both app lists. You can also search for the name shown on your device. Settings starts selected in **Allowlist** on a new installation. An update keeps your previous choice or preserves access if Settings was hidden. Deselect it to restrict Settings in Allowlist, or select it in **Blocklist**. This applies to every screen in the Settings app, including Wi-Fi and accessibility. To check your choices, try the 1-minute test first.
 
 Soft Lock automatically allows essential system functions and separate system Settings search and suggestion providers. Allowlist also recognizes dedicated system handlers for connectivity, accessibility, sound, display, security and keyboard settings, preinstalled Samsung Device Care (including RAM Plus), Samsung Capture, clipboard and biometric system tools, and dedicated Android sharing, ringtone, file, folder and photo pickers. Apps opened from these tools follow the normal app rules. Selecting Gemini in Allowlist allows its recognized Google-hosted screens, in-app menus, and supported screens opened from within Gemini. Opening the Google app separately follows the Google app rule.
 
 - Choose **Done** after editing apps or websites, then **Save** in **Rules** to apply the lists, mode and browser options together. Closing an editor with unsaved changes asks for confirmation. Pasting a page link previews the affected domain. A rule for `youtube.com/shorts` covers all of `youtube.com` and its subdomains in supported browsers.
-- During a session, open **Rules** to view the current app and website lists. **Tighten rules** lets you remove allowed apps or add blocked apps and websites. Confirmed restrictions apply to the current and future sessions.
+- During a session, tap **Tighten rules**. In Allowlist, select the apps to remove and tap **Remove**. In Blocklist, choose **Add blocked apps** or **Add blocked websites**. Confirm the change to apply it to the current and future sessions.
 - Tap **Add time** to extend Soft Lock. Scroll the wheel to choose 1, 2, 3, 6, 8 or 12 hours, or 1, 2, 3, 4, 5 or 7 days. The default is **1 day** (24 hours). The new end time appears below the wheel. Tap **Next**, check the deadline and confirm with the labeled button, such as **Add 1 day**. Back returns to the wheel with your selection intact. The timer keeps showing total hours, minutes and seconds. For example, adding 1 day with 07:00:00 left gives 31:00:00.
 - When Soft Lock blocks an app or website, the block screen shows its name above the same lake as the timer. In a regular session Focus Lock returns you to Home automatically. It retries once if the same blocked window stays in front.
 - **Blocking paused** means the timer is still running but apps and sites are no longer blocked. On Galaxy phones, open **Settings → Accessibility → Installed apps → Focus Lock**. Turn on the service. If it is already on and the warning persists, switch it off and back on. When Android reconnects, the same rules and end time apply. Emergency breaks are unavailable while disconnected.
 - If Android Settings is blocked, you can use an available emergency break to open it. If notifications are enabled, Focus Lock alerts you when it detects that the service is off. Hard Lock works independently of this switch.
-
-### Check an unexpected block
-
-- **During Soft Lock**, open **Rules → Live diagnostics → Start recording**. You can also reach diagnostics from **Settings**. Reproduce the issue within 60 seconds and open **Settings → Live report**. The report distinguishes a pending decision from a request to return Home. Blocking stays on and no break is used.
-- **Before a session**, choose **Soft Lock → Settings → 1-minute test**, enable **Test diagnostics**, then reproduce the issue. Choose **End test** or let the minute finish. Open **Settings → Test report** to see the decisions.
 
 ### Completion and statistics
 
@@ -124,7 +119,7 @@ If Android stops a scheduled Hard Lock from starting in the background, tap the 
 
 ## Privacy
 
-Focus Lock uses Android’s `QUERY_ALL_PACKAGES` permission to list installed apps for Soft Lock. The app list stays on your device, along with your settings, selected apps and websites, and focus statistics. It reads visible browser addresses to enforce your rules and does not store or transmit the addresses you visit. Optional diagnostics keep up to 50 decisions in memory, including elapsed seconds, window numbers and the rule applied. Only the 1-minute test report includes app IDs. Neither report includes screen text, account names or URLs. You can clear a report at any time. It expires 11 minutes after recording starts or when the process ends. The app contacts GitHub only when you check for or download an update. It verifies the APK digest, package, version and signing certificate before opening the Android installer.
+Focus Lock uses Android’s `QUERY_ALL_PACKAGES` permission to list installed apps for Soft Lock. The app list stays on your device, along with your settings, selected apps and websites, and focus statistics. It reads visible browser addresses to enforce your rules and does not store or transmit the addresses you visit. The app contacts GitHub only when you check for or download an update. It verifies the APK digest, package, version and signing certificate before opening the Android installer.
 
 ## Build from source
 

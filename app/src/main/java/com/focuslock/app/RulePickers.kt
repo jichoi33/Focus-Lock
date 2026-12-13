@@ -126,7 +126,7 @@ internal fun AppPickerDialog(
         applications.filter { entry ->
             (!selectedOnly || entry.id in selection) &&
                 (query.isEmpty() || entry.label.contains(query, ignoreCase = true) ||
-                    entry.id.contains(query, ignoreCase = true))
+                    entry.searchLabel.contains(query, ignoreCase = true) || entry.id.contains(query, ignoreCase = true))
         }
     }
     val changeQuery: (String) -> Unit = {

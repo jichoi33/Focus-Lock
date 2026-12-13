@@ -9,7 +9,6 @@ import android.view.Gravity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.unit.Dp
-import androidx.compose.foundation.text.selection.SelectionContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -43,54 +42,6 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
         null, Sheet.Preview -> Unit
         Sheet.Updates -> UpdateDialog(activity) { activity.sheet = Sheet.Settings }
         Sheet.Settings -> SettingsDialog(activity, state, close)
-        Sheet.Diagnostics -> {
-            val session = remember { state.softSessionId }
-            val back = { activity.sheet = activity.diagnosticsOrigin }
-            FocusDialog("Live diagnostics", back, {
-                if (SoftBlocker.startLiveDiagnostics(session)) {
-                    close()
-                    activity.notify("Recording for up to 60 seconds. Open the affected app.")
-                } else {
-                    back()
-                    activity.notify("An active, connected Soft Lock is required.")
-                }
-            }, "Start recording") {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Caption("Soft Lock stays on. Open the affected app, then go to Settings → Live report.")
-                    Caption("For up to 60 seconds, records window types, numbers, links between windows and blocking decisions. No app IDs, screen text or URLs.")
-                    Caption("Only on this device. Clears 11 minutes after starting.")
-                    if (SoftBlocker.testReport() != null) Caption("Replaces the previous report.")
-                }
-            }
-        }
-        Sheet.Report -> {
-            val back = { activity.sheet = activity.diagnosticsOrigin }
-            val live = remember { SoftBlocker.liveReport() }
-            val result by produceState(SoftBlocker.testReport() to SoftBlocker.liveSecondsLeft()) {
-                while (value.first != null) {
-                    delay(1000)
-                    value = SoftBlocker.testReport() to SoftBlocker.liveSecondsLeft()
-                }
-                back()
-            }
-            FocusDialog(if (live) "Live report" else "Test report", back, {
-                SoftBlocker.clearTestReport()
-                back()
-            }, "Clear report") {
-                if (result.second > 0) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Caption("Recording, ${result.second}s left", Modifier.weight(1f))
-                        TextButton(onClick = { SoftBlocker.stopLiveDiagnostics() }) { Text("Stop") }
-                    }
-                }
-                Caption("Kept on this device for up to 11 minutes from the start of recording.")
-                SelectionContainer(Modifier.weight(1f, fill = false)) {
-                    Text(result.first.orEmpty(), Modifier.verticalScroll(rememberScrollState()),
-                        style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
         Sheet.AccessibilityHelp -> FocusDialog("Accessibility setup", { activity.sheet = Sheet.Settings },
             activity::openSoftAccessibility, "Open accessibility") {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -196,7 +147,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             activity.softEditor.blockedSites = it
             activity.sheet = Sheet.Rules
         }
-        Sheet.ActiveRules, Sheet.CurrentApps, Sheet.CurrentSites, Sheet.TightenApps, Sheet.TightenSites -> TightenRulesDialog(activity, state, close)
+        Sheet.TightenRules, Sheet.TightenApps, Sheet.TightenSites -> TightenRulesDialog(activity, state, close)
     }
     activity.hardEditor.schedule?.takeUnless { state.soft.active(SystemClock.elapsedRealtime()) }?.let { rule ->
         key(rule.id) { ScheduleDialog(activity, rule) }
@@ -248,11 +199,6 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(prompt.text, style = MaterialTheme.typography.bodyMedium)
-                    prompt.testDiagnostics?.let { change ->
-                        var enabled by remember(prompt) { mutableStateOf(false) }
-                        SwitchRow("Test diagnostics", enabled, { enabled = it; change(it) })
-                        if (enabled) Caption("Records app IDs, window numbers and rule decisions. No screen text or URLs. See Settings → Test report. Clears 11 minutes after starting.")
-                    }
                 }
             },
             confirmButton = { TextButton(onClick = { dismiss(); prompt.confirm() }) { Text(prompt.action) } },

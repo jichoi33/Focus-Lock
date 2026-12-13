@@ -399,13 +399,13 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
                     if (state.softConnection != SoftConnection.Connecting) {
                         PrimaryButton("Open accessibility", activity::openSoftAccessibility)
                     }
-                    TextButton(onClick = { activity.openRuleTightening(state.softSessionId) }) { Text("Rules") }
+                    TextButton(onClick = { activity.openRuleTightening(state) }) { Text("Tighten rules") }
                 }
                 else -> {
                     if (paused) PrimaryButton("Resume", { activity.resumeSoft(state.softSessionId) })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
                         TextButton(onClick = { activity.openExtension(state.softSessionId) }) { Text("Add time") }
-                        TextButton(onClick = { activity.openRuleTightening(state.softSessionId) }) { Text("Rules") }
+                        TextButton(onClick = { activity.openRuleTightening(state) }) { Text("Tighten rules") }
                     }
                     BreakRow(activity, state)
                 }

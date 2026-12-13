@@ -64,6 +64,51 @@ class AppCatalogTest {
         }
     }
 
+    @Test fun fallbackHomeDoesNotHideSettingsOrExemptItFromBlocking() {
+        val pm = app.packageManager
+        val settings = "com.android.settings"
+        val home = "example.home"
+        for (id in listOf(settings, home)) {
+            install(id, system = true)
+            shadowOf(pm).addResolveInfoForIntent(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), ResolveInfo().apply {
+                    isDefault = true
+                    activityInfo = ActivityInfo().apply {
+                        packageName = id
+                        name = if (id == settings) "com.android.settings.FallbackHome" else "example.home.Main"
+                        applicationInfo = pm.getApplicationInfo(id, 0)
+                    }
+                })
+        }
+        app.getSharedPreferences("soft_lock", Context.MODE_PRIVATE).edit()
+            .putBoolean("settings_selectable", true)
+            .putBoolean("allowlist", true)
+            .putStringSet("apps", setOf("example.app"))
+            .putStringSet("allow_apps", emptySet()).apply()
+        val store = SoftStore(app)
+        assertEquals(setOf(settings), store.selectedApps(true))
+        assertEquals(setOf("example.app", settings), store.read().apps)
+        store.saveDraft(true, false, false, emptySet(), emptySet(), emptySet())
+        assertTrue(SoftStore(app).selectedApps(true).isEmpty())
+        for (allowlist in listOf(true, false)) {
+            val automatic = AppCatalog.automatic(app, allowlist)
+            assertTrue(home in automatic)
+            assertFalse(settings in automatic)
+            assertTrue(AppCatalog.hasSelectedApp(app, setOf(settings), allowlist))
+            assertEquals(settings, AppCatalog.choices(app, allowlist).first().id)
+            assertEquals(allowlist, BlockRules.appBlocked(settings, allowlist, emptySet(), automatic))
+            assertEquals(!allowlist, BlockRules.appBlocked(settings, allowlist, setOf(settings), automatic))
+        }
+    }
+
+    @Test fun upgradeRespectsASettingsChoiceThatWasAlreadyEditable() {
+        install("com.android.settings", system = true)
+        app.getSharedPreferences("soft_lock", Context.MODE_PRIVATE).edit()
+            .putBoolean("settings_selectable", true)
+            .putStringSet("allow_apps", setOf("example.app")).apply()
+        assertEquals(setOf("example.app"), SoftStore(app).selectedApps(true))
+    }
+
     @Test fun upgradeKeepsSettingsAllowedUntilExplicitlyRemoved() {
         val settings = "com.android.settings"
         install(settings, system = true)

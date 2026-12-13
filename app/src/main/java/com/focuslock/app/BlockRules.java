@@ -113,19 +113,6 @@ final class BlockRules {
             return false;
         }
 
-        String describe(int window) {
-            Surface s = windows.get(window);
-            if (s == null) return "Google window, no verified link";
-            return switch (s.kind) {
-                case GEMINI -> "Gemini";
-                case GOOGLE -> "Google activity, separate";
-                case COMPANION -> "Gemini feature";
-                case POPUP -> s.origin >= 0 ? "Gemini menu from #" + s.origin : "Gemini modal";
-                case ATTACHED -> "Gemini menu attached to #" + s.origin;
-                case RESTORED -> "Gemini menu restored over #" + s.origin;
-            };
-        }
-
         private boolean addPopup(int window, String className, int origin, Kind kind) {
             if (window < 0 || windows.containsKey(window)) return false;
             windows.put(window, new Surface(className, kind, origin));

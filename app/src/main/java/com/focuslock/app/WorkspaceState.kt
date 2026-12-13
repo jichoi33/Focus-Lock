@@ -7,16 +7,12 @@ internal enum class Sheet(val key: String) {
     Settings("settings"),
     Statistics("statistics"),
     Updates("updates"),
-    Diagnostics("live-diagnostics"),
-    Report("test-report"),
     AccessibilityHelp("accessibility-help"),
     Rules("rules"),
     Extend("extend"),
-    ActiveRules("tighten"),
+    TightenRules("tighten"),
     TightenApps("tighten-apps"),
     TightenSites("tighten-sites"),
-    CurrentApps("current-apps"),
-    CurrentSites("current-sites"),
     Apps("apps"),
     Sites("sites"),
     Breaks("breaks"),
@@ -57,7 +53,7 @@ internal data class DurationInput(val hours: String = "0", val minutes: String =
 internal data class Prompt(
     val title: String, val text: String, val action: String,
     val timing: SoftTiming? = null,
-    val cancel: () -> Unit = {}, val testDiagnostics: ((Boolean) -> Unit)? = null,
+    val cancel: () -> Unit = {},
     val confirm: () -> Unit
 )
 

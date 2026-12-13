@@ -43,10 +43,6 @@ final class BrowserWindows {
         if (windowId != customTabWindow || !id.equals(customTabPackage)) customTabWindow = -1;
     }
 
-    boolean ownsTab(int window) {
-        return window >= 0 && customTabWindow == window;
-    }
-
     void onActivity(AccessibilityEvent event, String owner) {
         String activity = String.valueOf(event.getClassName());
         if (browser(owner) && activity.endsWith("Activity")) {

@@ -22,11 +22,13 @@ final class AppCatalog {
     static final class Entry {
         final String id;
         final String label;
+        final String searchLabel;
         final boolean available;
 
-        Entry(String id, String label, boolean available) {
+        Entry(String id, String label, String searchLabel, boolean available) {
             this.id = id;
             this.label = label;
+            this.searchLabel = searchLabel;
             this.available = available;
         }
     }
@@ -40,7 +42,12 @@ final class AppCatalog {
                 "com.android.permissioncontroller", "com.google.android.permissioncontroller"));
         TelecomManager telecom = context.getSystemService(TelecomManager.class);
         if (telecom != null) excluded.add(telecom.getDefaultDialerPackage());
-        excluded.addAll(homeApps(pm));
+        return excluded;
+    }
+
+    static Set<String> homeAndInstallerApps(Context context) {
+        PackageManager pm = context.getPackageManager();
+        Set<String> excluded = homeApps(pm);
         Intent install = new Intent(Intent.ACTION_VIEW)
                 .setDataAndType(Uri.parse("content://com.focuslock.app/update.apk"),
                         "application/vnd.android.package-archive");
@@ -124,11 +131,18 @@ final class AppCatalog {
     }
 
     static Set<String> automatic(Context context, boolean allowlist) {
+        return automatic(context, allowlist, settingsApps(context));
+    }
+
+    private static Set<String> automatic(Context context, boolean allowlist, Set<String> settings) {
+        PackageManager pm = context.getPackageManager();
         Set<String> excluded = essentials(context);
-        Set<String> tools = settingsHelpers(context.getPackageManager());
+        Set<String> tools = homeAndInstallerApps(context);
+        tools.addAll(settingsHelpers(pm));
         if (allowlist) addAllowlistTools(context, tools);
-        // The main Settings app can also handle search, Wi-Fi or other dedicated intents.
-        tools.removeAll(settingsApps(context));
+        // Settings also handles HOME via FallbackHome on some devices. Apply its rule
+        // after collecting every intent handler, without changing core system exemptions.
+        tools.removeAll(settings);
         excluded.addAll(tools);
         return excluded;
     }
@@ -154,7 +168,8 @@ final class AppCatalog {
 
     static List<Entry> choices(Context context, boolean allowlist) {
         PackageManager pm = context.getPackageManager();
-        Set<String> excluded = automatic(context, allowlist);
+        Set<String> settings = settingsApps(context);
+        Set<String> excluded = automatic(context, allowlist, settings);
         Map<String, ResolveInfo> launcherApps = new HashMap<>();
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         for (ResolveInfo result : pm.queryIntentActivities(launcher, 0)) {
@@ -165,12 +180,21 @@ final class AppCatalog {
         for (ApplicationInfo app : pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)) {
             String id = app.packageName;
             if ((app.flags & ApplicationInfo.FLAG_INSTALLED) == 0 || excluded.contains(id)) continue;
-            ResolveInfo icon = launcherApps.get(id);
-            CharSequence label = icon == null ? app.loadLabel(pm) : icon.loadLabel(pm);
-            list.add(new Entry(id, label.toString(), app.enabled));
+            if (settings.contains(id)) {
+                // The picker uses English, but also match the device's own name for Settings.
+                String localName = app.loadLabel(context.getApplicationContext().getPackageManager()).toString();
+                list.add(new Entry(id, "Android Settings", localName, app.enabled));
+            } else {
+                ResolveInfo icon = launcherApps.get(id);
+                String label = (icon == null ? app.loadLabel(pm) : icon.loadLabel(pm)).toString();
+                list.add(new Entry(id, label, label, app.enabled));
+            }
         }
         Collator order = Collator.getInstance();
-        list.sort((left, right) -> order.compare(left.label, right.label));
+        list.sort((left, right) -> {
+            int group = Boolean.compare(settings.contains(right.id), settings.contains(left.id));
+            return group != 0 ? group : order.compare(left.label, right.label);
+        });
         return list;
     }
 

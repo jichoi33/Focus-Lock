@@ -35,51 +35,7 @@ public final class SoftBlocker extends AccessibilityService {
     private static SoftBlocker connected;
     private static Runnable connectionListener;
     private static final Handler statusHandler = new Handler(Looper.getMainLooper());
-    private static TestTrace trace;
-    private static final Runnable clearTrace = () -> trace = null;
     private static Runnable recovery;
-
-    static String testReport() {
-        if (trace != null && trace.expired(SystemClock.elapsedRealtime())) clearTestReport();
-        return trace == null ? null : trace.report();
-    }
-
-    static void clearTestReport() {
-        statusHandler.removeCallbacks(clearTrace);
-        trace = null;
-    }
-
-    private static void beginTrace(boolean live) {
-        clearTestReport();
-        trace = new TestTrace(SystemClock.elapsedRealtime(), live);
-        statusHandler.postDelayed(clearTrace, 11 * Rule.MINUTE);
-    }
-
-    static boolean startLiveDiagnostics(String expectedSession) {
-        SoftBlocker service = connected;
-        long now = SystemClock.elapsedRealtime();
-        if (service == null || service.session == null || service.session.test
-                || !service.session.active(now) || service.breakUntil > now
-                || !expectedSession.equals(service.sessionKey)) return false;
-        // Observe existing decisions only. Never start a test or change the current lock.
-        beginTrace(true);
-        return true;
-    }
-
-    static boolean liveReport() {
-        return trace != null && trace.live;
-    }
-
-    static int liveSecondsLeft() {
-        if (!liveReport() || connected == null || connected.session == null) return 0;
-        long now = SystemClock.elapsedRealtime();
-        long remaining = connected.session.timer.elapsedEnd - now;
-        return remaining <= 0 ? 0 : (int) Math.min(trace.secondsLeft(now), (remaining + 999) / 1000);
-    }
-
-    static void stopLiveDiagnostics() {
-        if (liveReport()) trace.stop();
-    }
 
     static void checkRecovery(Context context) {
         if (recovery != null) statusHandler.removeCallbacks(recovery);
@@ -195,11 +151,9 @@ public final class SoftBlocker extends AccessibilityService {
     }
 
     static boolean startTest(Set<String> apps, Set<String> sites, boolean strict,
-                             boolean allowlist, boolean allowBrowserTabs, boolean diagnostics) {
+                             boolean allowlist, boolean allowBrowserTabs) {
         SoftBlocker service = connected;
         if (service == null || service.session.active(SystemClock.elapsedRealtime())) return false;
-        if (diagnostics) beginTrace(false);
-        else clearTestReport();
         service.geminiWindows.clear();
         service.test = new SoftStore.Session(new SessionClock(service).start(Rule.MINUTE),
                 apps, sites, strict, allowlist, allowBrowserTabs, true);
@@ -245,7 +199,6 @@ public final class SoftBlocker extends AccessibilityService {
         session = test == null ? store.read() : test;
         awaitingSoftExpiry = !session.test && session.active(SystemClock.elapsedRealtime());
         String currentSession = store.sessionId();
-        if (!currentSession.equals(sessionKey) || !awaitingSoftExpiry) stopLiveDiagnostics();
         if (!currentSession.equals(sessionKey) || !geminiSelected()) geminiWindows.clear();
         sessionKey = currentSession;
         if (!session.active(SystemClock.elapsedRealtime())) {
@@ -344,7 +297,6 @@ public final class SoftBlocker extends AccessibilityService {
                 realSession ? java.util.Collections.singletonMap(sessionKey, session.timer.elapsedEnd) : java.util.Collections.emptyMap(),
                 paused ? breakUntil : 0);
         if (!softActive) {
-            stopLiveDiagnostics();
             geminiWindows.clear();
             hideCover();
             return;
@@ -435,10 +387,6 @@ public final class SoftBlocker extends AccessibilityService {
                             googleHost && !geminiWindows.recognized(windowId)
                                     ? GOOGLE_TRANSITION_NOTICE_MS : AppReturn.NOTICE_MS);
                 }
-                boolean waiting = googleHost && !geminiWindows.recognized(windowId)
-                        && remaining > 0 && remaining != Long.MAX_VALUE;
-                traceDecision(now, id, windowId, googleHost, site,
-                        waiting ? TestTrace.Decision.WAITING : TestTrace.Decision.BLOCKED);
                 showCover(windowId, title, reason, site, session.timer.elapsedEnd, now);
                 if (cover != null && !site) {
                     cover.appPackage = id;
@@ -449,13 +397,12 @@ public final class SoftBlocker extends AccessibilityService {
                     long current = SystemClock.elapsedRealtime();
                     if (!session.active(current)
                             || keyguard.isKeyguardLocked()) return 1L;
-                    if (returnHome(windowId)) {
+                    if (returnHome()) {
                         navigationUntil = current + NAVIGATION_SETTLE_MS;
                         return NAVIGATION_SETTLE_MS;
                     }
                 }
             } else {
-                traceDecision(now, id, windowId, googleHost, site, TestTrace.Decision.ALLOWED);
                 if (cover != null && !release.confirmed(windowId, now)) return CoverRelease.CONFIRM_MS;
                 hideCover();
             }
@@ -463,20 +410,6 @@ public final class SoftBlocker extends AccessibilityService {
         } finally {
             root.recycle();
         }
-    }
-
-    private void traceDecision(long now, String id, int window, boolean googleHost, boolean site,
-                               TestTrace.Decision decision) {
-        if (trace == null || trace.live == session.test || trace.secondsLeft(now) == 0
-                || id.equals(getPackageName())) return;
-        // Only fixed categories and window numbers. The cover title can contain a domain.
-        String category = googleHost ? geminiWindows.describe(window)
-                : BlockRules.GEMINI.equals(id) ? "Gemini"
-                : essentials.contains(id) ? "System tool"
-                : site ? (decision == TestTrace.Decision.ALLOWED ? "Browser" : "Website rule")
-                : browserWindows.ownsTab(window) ? "In-app browser"
-                : session.allowlist ? "Allowlist" : "Blocklist";
-        trace.add(now, id, window, decision, category);
     }
 
     private boolean geminiSelected() {
@@ -570,7 +503,7 @@ public final class SoftBlocker extends AccessibilityService {
             return;
         }
         BlockCover layout = new BlockCover(this,
-                () -> scheduleCoverCheck(returnHome(coveredWindowId) ? NAVIGATION_SETTLE_MS : 0),
+                () -> scheduleCoverCheck(returnHome() ? NAVIGATION_SETTLE_MS : 0),
                 SoftBlocker::endTest);
         layout.updateMessage(title, reason, until, site, testing);
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
@@ -585,14 +518,11 @@ public final class SoftBlocker extends AccessibilityService {
             coveredWindowId = windowId;
             layout.requestFocus();
         } catch (WindowManager.BadTokenException unavailable) {
-            returnHome(windowId);
+            returnHome();
         }
     }
 
-    private boolean returnHome(int windowId) {
-        if (liveReport()) {
-            trace.add(SystemClock.elapsedRealtime(), "", windowId, TestTrace.Decision.HOME, "Soft Lock");
-        }
+    private boolean returnHome() {
         appReturn.markAttempted(SystemClock.elapsedRealtime());
         if (!performGlobalAction(GLOBAL_ACTION_HOME)) {
             try {
@@ -657,7 +587,6 @@ public final class SoftBlocker extends AccessibilityService {
         session = null;
         test = null;
         if (connected != this) return;
-        stopLiveDiagnostics();
         connected = null;
         LockNotifications.hideSoft(this);
         checkRecovery(this);

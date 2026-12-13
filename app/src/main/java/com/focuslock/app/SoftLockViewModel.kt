@@ -53,8 +53,8 @@ internal class SoftLockViewModel : ViewModel() {
             outState.putString("extension_choice", extensionChoice.name)
             outState.putString("extension_session", extensionSessionId)
         }
-        if (sheet in setOf(Sheet.Breaks, Sheet.Duration, Sheet.Statistics, Sheet.Settings, Sheet.ActiveRules,
-                Sheet.CurrentApps, Sheet.CurrentSites, Sheet.Rules, Sheet.Apps, Sheet.Sites,
+        if (sheet in setOf(Sheet.Breaks, Sheet.Duration, Sheet.Statistics, Sheet.Settings, Sheet.TightenRules,
+                Sheet.Rules, Sheet.Apps, Sheet.Sites,
                 Sheet.TightenApps, Sheet.TightenSites,
                 Sheet.Schedules, Sheet.Updates, Sheet.Preview)) {
             outState.putString("rule_editor", sheet?.key)

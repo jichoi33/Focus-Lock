@@ -94,7 +94,6 @@ class MainActivity : ComponentActivity() {
     internal val appPicker = AppPickerCache()
     internal val softEditor: SoftLockViewModel by viewModels()
     internal val hardEditor: HardLockViewModel by viewModels()
-    internal var diagnosticsOrigin = Sheet.Settings
     internal var hardStartReview by mutableStateOf<HardStartReview?>(null)
     internal var prompt by mutableStateOf<Prompt?>(null)
     internal var sheet by mutableStateOf<Sheet?>(null)
@@ -589,7 +588,6 @@ class MainActivity : ComponentActivity() {
         val tabs = softEditor.allowBrowserTabs
         val strict = softEditor.strictSites
         val timing = if (test) null else startTiming(minutes)
-        var diagnostics = false
         val summary = when {
             test -> "You can end the test early."
             usingAllowlist && !hasApps -> "Essential apps only."
@@ -598,14 +596,13 @@ class MainActivity : ComponentActivity() {
         }
         prompt = Prompt(if (test) "Start 1-minute test?" else "Start Soft Lock?", summary,
             if (test) "Start test" else "Start", timing = timing,
-            cancel = { softEditor.pendingSoftTest = false },
-            testDiagnostics = if (test) ({ enabled -> diagnostics = enabled }) else null) {
+            cancel = { softEditor.pendingSoftTest = false }) {
             if (!requireSoftConnection(test)) return@Prompt
             softEditor.pendingSoftTest = false
             if (SoftBlocker.activeTest() == null &&
                 !softStore.read().active(SystemClock.elapsedRealtime())) {
                 if (test) {
-                    SoftBlocker.startTest(apps, sites, strict, usingAllowlist, tabs, diagnostics)
+                    SoftBlocker.startTest(apps, sites, strict, usingAllowlist, tabs)
                 } else if (startTiming(minutes) != timing) {
                     startSoft()
                 } else {
@@ -680,9 +677,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    internal fun openRuleTightening(sessionId: String) {
-        softEditor.tighteningSessionId = sessionId
-        sheet = Sheet.ActiveRules
+    internal fun openRuleTightening(state: FocusSnapshot) {
+        softEditor.tighteningSessionId = state.softSessionId
+        sheet = if (state.soft.allowlist) Sheet.TightenApps else Sheet.TightenRules
     }
 
     internal fun reviewTightening(sessionId: String, allowlist: Boolean, apps: Set<String> = emptySet(),
@@ -716,7 +713,7 @@ class MainActivity : ComponentActivity() {
             softEditor.blockedSites = softStore.blockedSites()
         }
         update()
-        sheet = Sheet.ActiveRules
+        sheet = null
     }
 
     internal fun hardAction(action: String) {

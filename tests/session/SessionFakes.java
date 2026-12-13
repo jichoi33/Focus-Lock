@@ -7,6 +7,9 @@ import java.time.ZoneId;
 
 // Only the service and storage boundaries are simulated. The histories and quota code are real.
 final class AppCatalog {
+    static java.util.Set<String> homeAndInstallerApps(Context context) {
+        return java.util.Set.of("example.home");
+    }
     static java.util.Set<String> settingsApps(Context context) {
         return java.util.Set.of("com.android.settings");
     }

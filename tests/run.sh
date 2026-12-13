@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 classes="$(mktemp -d)"
 trap 'rm -rf "$classes"' EXIT
 src=app/src/main/java/com/focuslock/app
-javac --release 17 -d "$classes" "$src"/{Rule,LockPreview,SystemTools,BlockRules,BrowserNavigation,CoverRelease,AppReturn,TimedDeadline,TestTrace,RuleSelection,DurationLabels,SkyClock,UpdateCache,SoftExtension}.java tests/*.java
+javac --release 17 -d "$classes" "$src"/{Rule,LockPreview,SystemTools,BlockRules,BrowserNavigation,CoverRelease,AppReturn,TimedDeadline,RuleSelection,DurationLabels,SkyClock,UpdateCache,SoftExtension}.java tests/*.java
 for suite in RuleTest LockPreviewTest BlockRulesTest BrowserNavigationTest TimedDeadlineTest RuleSelectionTest DurationLabelsTest SkyClockTest UpdateCacheTest SoftExtensionTest; do
     java -cp "$classes" "com.focuslock.app.$suite"
 done

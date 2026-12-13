@@ -67,33 +67,11 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
                         if (soft) activity.startSoft(test = true) else activity.startHard(test = true)
                     }
                 }
-                DiagnosticsRows(activity, state, Sheet.Settings)
                 if (!state.blockingConnected && soft) {
                     SettingsDivider()
                     ActionRow("Accessibility setup help") { activity.sheet = Sheet.AccessibilityHelp }
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun DiagnosticsRows(activity: MainActivity, state: FocusSnapshot, origin: Sheet) {
-    val hasReport = SoftBlocker.testReport() != null
-    val live = hasReport && SoftBlocker.liveReport()
-    val now = SystemClock.elapsedRealtime()
-    if (state.soft.active(now) && !state.soft.test && state.blockingConnected && !live && state.breaks.until <= now) {
-        SettingsDivider()
-        ActionRow("Live diagnostics") {
-            activity.diagnosticsOrigin = origin
-            activity.sheet = Sheet.Diagnostics
-        }
-    }
-    if (hasReport) {
-        SettingsDivider()
-        ActionRow(if (live) "Live report" else "Test report") {
-            activity.diagnosticsOrigin = origin
-            activity.sheet = Sheet.Report
         }
     }
 }
