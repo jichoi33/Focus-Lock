@@ -5,9 +5,7 @@
 
 package com.focuslock.app
 
-import android.os.Build
 import android.os.SystemClock
-import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -70,7 +68,7 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
                     }
                 }
                 DiagnosticsRows(activity, state, Sheet.Settings)
-                if (!state.accessibility && Build.VERSION.SDK_INT >= 33 && soft) {
+                if (!state.blockingConnected && soft) {
                     SettingsDivider()
                     ActionRow("Accessibility setup help") { activity.sheet = Sheet.AccessibilityHelp }
                 }

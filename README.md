@@ -26,7 +26,7 @@ Focus Lock estimates sunrise and sunset from the date and a representative city 
 | Mode | What it does | What Android needs |
 | --- | --- | --- |
 | **Hard Lock** | Returns the phone to the Android lock screen if you unlock it during a session. Start a timer or set a one-time or repeating schedule. | A PIN, pattern, or password and device admin access. Scheduled locks need permission for alarms and reminders. |
-| **Soft Lock** | Block selected apps and websites with **Blocklist**, or keep access to just the apps you choose and essential system features with **Allowlist**. | The **Focus Lock Soft Lock** accessibility service. |
+| **Soft Lock** | Block selected apps and websites with **Blocklist**, or keep access to just the apps you choose and essential system features with **Allowlist**. | The **Focus Lock** accessibility service. |
 
 ## Install and get started
 
@@ -89,7 +89,8 @@ Soft Lock automatically allows essential system functions, including recognized 
 - During a session, open **Rules** to view the current app and website lists. **Tighten rules** lets you remove allowed apps or add blocked apps and websites. Confirmed restrictions apply to the current and future sessions.
 - Tap **Add time** to extend Soft Lock. Scroll the wheel to choose 1, 2, 3, 6, 8 or 12 hours, or 1, 2, 3, 4, 5 or 7 days. The default is **1 day** (24 hours). The new end time appears below the wheel. Tap **Next**, check the deadline and confirm with the labeled button, such as **Add 1 day**. Back returns to the wheel with your selection intact. The timer keeps showing total hours, minutes and seconds. For example, adding 1 day with 07:00:00 left gives 31:00:00.
 - When Soft Lock blocks an app or website, the block screen shows its name above the same lake as the timer. In a regular session Focus Lock returns you to Home automatically. It retries once if the same blocked window stays in front.
-- If the accessibility service disconnects, the app shows **Blocking paused** and tries to notify you to reconnect. The countdown continues. Emergency breaks are unavailable while disconnected.
+- **Blocking paused** means the timer is still running but apps and sites are no longer blocked. On Galaxy phones, open **Settings → Accessibility → Installed apps → Focus Lock**. Turn on the service. If it is already on and the warning persists, switch it off and back on. When Android reconnects, the same rules and end time apply. Emergency breaks are unavailable while disconnected.
+- Android lets you turn off accessibility during a session. If notifications are enabled, Focus Lock alerts you when it detects that the service is off. Hard Lock works independently of this switch.
 
 ### Check an unexpected block
 
@@ -129,10 +130,11 @@ Use **JDK 17 or 21** and **Android SDK 35**. Open the project in Android Studio 
 
 ```bash
 ./gradlew :app:assembleDebug
+./gradlew :app:testReleaseUnitTest
 ./gradlew :app:assembleRelease
 ```
 
-Run the standalone Java regression tests with `bash tests/run.sh` on JDK 17 or later.
+The Robolectric tests cover celebration preview navigation, accessibility reconnection and crescent rendering on Android 15. Run the standalone Java regression tests with `bash tests/run.sh` on JDK 17 or later.
 
 To check swipes and rotation, install the APK on a fresh, unlocked phone emulator with no active locks. Run `python3 tests/android_smoke.py emulator-5554` with the serial from `adb devices`. The test opens the time editor, rotates the screen, cancels the edit and restores the emulator’s rotation settings. Add `--editors` to check the emergency break wheels and the switch to a day wheel at 24 hours. Use `--capture <directory>` to save screenshots from the run.
 

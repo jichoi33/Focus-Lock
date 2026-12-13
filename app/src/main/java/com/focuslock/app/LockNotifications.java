@@ -124,8 +124,10 @@ final class LockNotifications {
         context.getSystemService(NotificationManager.class).notify(SOFT_ID,
                 new Notification.Builder(context, SOFT_CHANNEL)
                         .setSmallIcon(R.drawable.ic_notification)
-                        .setContentTitle("Soft Lock paused")
-                        .setContentText("Tap to reconnect.")
+                        .setContentTitle("Blocking paused")
+                        .setContentText(SoftBlocker.enabled(context)
+                                ? "Your timer is running. Tap for accessibility steps."
+                                : "Accessibility is off. Tap to resume Soft Lock.")
                         .setContentIntent(openApp(context, true))
                         .setOnlyAlertOnce(true)
                         .setTimeoutAfter(remaining)

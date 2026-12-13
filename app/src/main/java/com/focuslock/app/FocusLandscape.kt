@@ -102,7 +102,6 @@ internal class FocusLandscape(private val dark: Boolean) {
     private val moon = Color(0xFFFFFBEB)
     private val haze = glow(if (dark) Color(0x94FF935C) else Color(0xD9FFCF97), 131f)
     private val halo = glow(Color(0x88FFF3C9), 56f)
-    private val cool = glow(if (dark) Color(0x707985DF) else Color(0x8CAAB7FF), 125f)
     private fun glow(color: Color, radius: Float) = Brush.radialGradient(
         listOf(color, color.copy(alpha = 0f)), center = Offset.Zero, radius = radius)
 
@@ -161,9 +160,7 @@ internal class FocusLandscape(private val dark: Boolean) {
                 drawCircle(halo, 56f, Offset.Zero, alpha = f.visibility)
                 drawCircle(sun, 21f, Offset.Zero, alpha = f.visibility)
             } else {
-                drawCircle(cool, 125f, Offset.Zero, alpha = f.visibility * (.4f + .6f * f.light))
-                drawCircle(halo, 56f, Offset.Zero, alpha = f.visibility * .48f * f.light)
-                drawCircle(blue, 21f, Offset.Zero, alpha = .17f * f.visibility)
+                // Only the sunlit part obscures the sky. Never paint a full disc under a crescent.
                 drawPath(moonPath(clock), moon, alpha = f.visibility)
             }
         }

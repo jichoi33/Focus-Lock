@@ -132,7 +132,7 @@
         </service>
         <service android:name=".SoftBlocker" android:exported="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:label="@string/soft_accessibility_title">
+            android:label="@string/app_name">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/soft_accessibility" />
         </service>

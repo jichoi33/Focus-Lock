@@ -92,8 +92,17 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             }
         }
         Sheet.AccessibilityHelp -> FocusDialog("Accessibility setup", { activity.sheet = Sheet.Settings },
-            { activity.openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, true) }, "App info") {
-            Caption("If the switch is unavailable, choose Allow restricted settings from the App info menu.")
+            activity::openSoftAccessibility, "Open accessibility") {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(state.softConnection.instructions())
+                if (android.os.Build.VERSION.SDK_INT >= 33 && state.softConnection == SoftConnection.Off) {
+                    Caption("If the switch is unavailable, choose Allow restricted settings from the App info menu.")
+                    TextButton(onClick = { activity.openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, true) }) {
+                        Text("App info")
+                    }
+                }
+            }
         }
         Sheet.Duration -> {
             val hard = activity.mode == FocusMode.Hard

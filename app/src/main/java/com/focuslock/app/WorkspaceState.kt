@@ -82,6 +82,10 @@ internal enum class NotificationSetup(val label: String) {
     LockScreen("Show notifications on lock screen")
 }
 
+internal enum class SoftConnection(val needsHelp: Boolean) {
+    Off(true), Connecting(false), Disconnected(true), Connected(false)
+}
+
 internal data class FocusSnapshot(
     val rules: List<Rule>,
     val hard: Rule.State,
@@ -96,10 +100,11 @@ internal data class FocusSnapshot(
     val notificationSetup: NotificationSetup?,
     val hardLockScreen: Boolean,
     val softNotifications: Boolean,
-    val accessibility: Boolean,
-    val blockingConnected: Boolean,
+    val softConnection: SoftConnection,
     val breaks: EmergencyBreaks
-)
+) {
+    val blockingConnected get() = softConnection == SoftConnection.Connected
+}
 
 internal const val DEFAULT_HARD_MINUTES = 60
 internal const val DEFAULT_REPEAT_NAME = "Repeating lock"

@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -46,7 +47,11 @@ class MainActivity : ComponentActivity() {
         }
     }
     private val handler = Handler(Looper.getMainLooper())
-    private val updateBoundary = Runnable { update() }
+    private var softConnectionDeadline = 0L
+    private val updateBoundary = Runnable {
+        update()
+        if (setupPermission == SetupPermission.Accessibility) resumeSetup()
+    }
     private val blockingChanged = Runnable {
         update()
         if (SoftBlocker.isConnected()) resumeSetup()
@@ -248,21 +253,38 @@ class MainActivity : ComponentActivity() {
             !screenVisible -> NotificationSetup.LockScreen
             else -> null
         }
+        val connection = softConnection(clock.elapsed)
         snapshot = FocusSnapshot(
             rules, windows, hardEndElapsed, FocusService.hardEnforcedUntil > clock.elapsed, keyguard.isKeyguardLocked,
             soft, softStore.sessionId(), keyguard.isDeviceSecure,
             FocusAdmin.enabled(this), AlarmReceiver.canSchedule(this),
             setup, hardVisible && screenVisible, softNotices,
-            SoftBlocker.enabled(this), SoftBlocker.isConnected(), EmergencyBreaks.read(this, clock, savedSoft)
+            connection, EmergencyBreaks.read(this, clock, savedSoft)
         )
         handler.removeCallbacks(updateBoundary)
         val hardDelay = if (windows.next == Long.MAX_VALUE) Long.MAX_VALUE else windows.next - clock.wall
         val softDelay = if (soft.active(clock.elapsed)) soft.timer.elapsedEnd - clock.elapsed else Long.MAX_VALUE
         val until = snapshot?.breaks?.until ?: 0L
         val reset = snapshot?.breaks?.nextReset ?: Long.MAX_VALUE
-        val nextDelay = minOf(hardDelay, softDelay, if (reset != Long.MAX_VALUE) reset - clock.elapsed else Long.MAX_VALUE,
+        val reconnectDelay = if (connection == SoftConnection.Connecting) softConnectionDeadline - clock.elapsed else Long.MAX_VALUE
+        val nextDelay = minOf(hardDelay, softDelay, reconnectDelay, if (reset != Long.MAX_VALUE) reset - clock.elapsed else Long.MAX_VALUE,
             if (until > clock.elapsed) until - clock.elapsed else Long.MAX_VALUE)
         if (nextDelay != Long.MAX_VALUE) handler.postDelayed(updateBoundary, nextDelay.coerceAtLeast(1L))
+    }
+
+    // A selected service does not enforce anything until onServiceConnected.
+    // Snapshot refreshes must not keep extending the grace period.
+    private fun softConnection(now: Long): SoftConnection {
+        if (SoftBlocker.isConnected()) {
+            softConnectionDeadline = 0L
+            return SoftConnection.Connected
+        }
+        if (!SoftBlocker.enabled(this)) {
+            softConnectionDeadline = 0L
+            return SoftConnection.Off
+        }
+        if (softConnectionDeadline == 0L) softConnectionDeadline = now + SoftBlocker.CONNECTION_GRACE_MS
+        return if (now < softConnectionDeadline) SoftConnection.Connecting else SoftConnection.Disconnected
     }
 
     private fun updateCompletion() {
@@ -301,9 +323,9 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshSoftNotification() {
         val current = snapshot ?: return
-        if (current.softNotifications && current.blockingConnected && current.soft.active(SystemClock.elapsedRealtime())) {
-            LockNotifications.showSoft(this, current.soft)
-        }
+        if (!current.softNotifications || !current.soft.active(SystemClock.elapsedRealtime())) return
+        if (current.blockingConnected) LockNotifications.showSoft(this, current.soft)
+        else SoftBlocker.checkRecovery(this)
     }
 
     internal fun setAutoCelebration(enabled: Boolean) {
@@ -395,7 +417,7 @@ class MainActivity : ComponentActivity() {
             SetupPermission.Alarms -> current.alarms
             SetupPermission.Accessibility -> {
                 // Android may connect the enabled service shortly after the activity resumes.
-                if (current.accessibility && !current.blockingConnected) return
+                if (current.softConnection == SoftConnection.Connecting) return
                 current.blockingConnected
             }
             null -> return
@@ -593,12 +615,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requireSoftConnection(test: Boolean): Boolean {
-        if (SoftBlocker.isConnected()) return true
-        setupPrompt(if (test) SetupAction.SoftTest else SetupAction.Soft, SetupPermission.Accessibility,
-            "Connect Soft Lock", "Turn on the Focus Lock accessibility service so it can block your selected apps and sites.") {
+    internal fun openSoftAccessibility() {
+        softConnectionDeadline = 0L
+        // Only some Settings apps allow third-party apps to open this specific page.
+        val details = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+            .putExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName(this, SoftBlocker::class.java).flattenToString())
+        try {
+            startActivity(details)
+        } catch (_: ActivityNotFoundException) {
+            openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        } catch (_: SecurityException) {
             openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         }
+    }
+
+    private fun requireSoftConnection(test: Boolean): Boolean {
+        if (SoftBlocker.isConnected()) return true
+        val action = if (test) SetupAction.SoftTest else SetupAction.Soft
+        val connection = softConnection(SystemClock.elapsedRealtime())
+        if (connection == SoftConnection.Connecting) {
+            setupAction = action
+            setupPermission = SetupPermission.Accessibility
+            update()
+            return false
+        }
+        setupPrompt(action, SetupPermission.Accessibility, "Connect Soft Lock",
+            "Soft Lock needs accessibility to block apps and websites. " + connection.instructions(),
+            "Open accessibility", ::openSoftAccessibility)
         return false
     }
 

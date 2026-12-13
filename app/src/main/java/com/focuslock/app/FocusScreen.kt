@@ -172,7 +172,7 @@ internal fun ModeControl(mode: FocusMode, onChange: (FocusMode) -> Unit, modifie
                 val selected = mode == item
                 val hard = item == FocusMode.Hard
                 val active = state != null && if (hard) state.hardEndElapsed > now else state.soft.active(now)
-                val warning = active && if (hard) !state.hardEnforced else !state.blockingConnected
+                val warning = active && if (hard) !state.hardEnforced else state.softConnection.needsHelp
                 val paused = active && !hard && !warning && !state.soft.test && state.breaks.until > now
                 val status = when {
                     warning -> "Needs attention"
@@ -362,6 +362,17 @@ private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean, en
     }
 }
 
+internal fun SoftConnection.instructions(): String {
+    val entry = if (android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true))
+        "Installed apps → Focus Lock" else "Focus Lock"
+    return when (this) {
+        SoftConnection.Off -> "In Accessibility, open $entry and turn on the service."
+        SoftConnection.Connecting -> "Waiting for Android to connect Focus Lock."
+        SoftConnection.Disconnected -> "Accessibility is on but disconnected. Open $entry and turn the service off and back on."
+        SoftConnection.Connected -> "Focus Lock is connected."
+    }
+}
+
 @Composable
 private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
     val session = state.soft
@@ -369,17 +380,25 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
         val paused = state.blockingConnected && !session.test && state.breaks.until > SystemClock.elapsedRealtime()
         val title = when {
             session.test -> "Soft Lock test"
+            state.softConnection == SoftConnection.Connecting -> "Connecting…"
             !state.blockingConnected -> "Blocking paused"
             paused -> "On a break"
             else -> null
         }
         val countdownEnd = if (paused) minOf(state.breaks.until, session.timer.elapsedEnd) else session.timer.elapsedEnd
-        val detail = "Session ends with this break.".takeIf { paused && countdownEnd == session.timer.elapsedEnd }
-        RunningTimer(title, countdownEnd, detail, paused = paused, warning = !state.blockingConnected) {
+        val detail = when {
+            !state.blockingConnected -> state.softConnection.instructions()
+            paused && countdownEnd == session.timer.elapsedEnd -> "Session ends with this break."
+            else -> null
+        }
+        RunningTimer(title, countdownEnd, detail, paused = paused,
+            warning = state.softConnection.needsHelp) {
             when {
                 session.test -> PrimaryButton("End test", SoftBlocker::endTest)
                 !state.blockingConnected -> {
-                    PrimaryButton("Reconnect", { activity.openSettings(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS) })
+                    if (state.softConnection != SoftConnection.Connecting) {
+                        PrimaryButton("Open accessibility", activity::openSoftAccessibility)
+                    }
                     TextButton(onClick = { activity.openRuleTightening(state.softSessionId) }) { Text("Rules") }
                 }
                 else -> {
@@ -396,6 +415,7 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
         val empty = !activity.softEditor.allowlist && activity.softEditor.blockedApps.isEmpty() && activity.softEditor.blockedSites.isEmpty()
         val label = when {
             empty -> "Choose what to block"
+            state.softConnection == SoftConnection.Connecting -> "Connecting…"
             !state.blockingConnected -> "Connect Soft Lock"
             else -> "Start"
         }
@@ -403,7 +423,7 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
             { if (empty) activity.sheet = Sheet.Rules else activity.startSoft() },
             if (empty) null else if (activity.softEditor.allowlist) "Allowlist" else "Blocklist",
             "List", { activity.sheet = Sheet.Rules },
-            test = if (!state.accessibility) ({ activity.startSoft(test = true) }) else null)
+            test = if (state.softConnection == SoftConnection.Off) ({ activity.startSoft(test = true) }) else null)
     }
 }
 

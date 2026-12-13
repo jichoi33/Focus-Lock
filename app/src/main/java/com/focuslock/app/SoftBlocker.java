@@ -15,6 +15,7 @@ import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
@@ -28,6 +29,7 @@ import java.util.Set;
 public final class SoftBlocker extends AccessibilityService {
     private static final long GOOGLE_TRANSITION_NOTICE_MS = 1800L;
     private static final long IDLE_CHECK_MS = 1000;
+    static final long CONNECTION_GRACE_MS = 2500L;
     private static final long NAVIGATION_SETTLE_MS = 250;
     // The service and activity access this state on the main thread.
     private static SoftBlocker connected;
@@ -89,7 +91,10 @@ public final class SoftBlocker extends AccessibilityService {
             long remaining = saved.timer.elapsedEnd - SystemClock.elapsedRealtime();
             if (remaining > 0) LockNotifications.showSoftRecovery(app, remaining);
         };
-        statusHandler.postDelayed(recovery, 2500);
+        // Give Android time to rebind after an update. A switch that is off
+        // cannot recover on its own, so report the interruption before unbind returns.
+        if (enabled(app)) statusHandler.postDelayed(recovery, CONNECTION_GRACE_MS);
+        else recovery.run();
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -147,12 +152,27 @@ public final class SoftBlocker extends AccessibilityService {
     private long navigationUntil;
     private boolean queued;
 
+    // Android's enabled-service list can omit a selected service while it is
+    // unbound after an update or process death. Read only our own switch state.
     static boolean enabled(Context context) {
-        AccessibilityManager manager = context.getSystemService(AccessibilityManager.class);
         ComponentName expected = new ComponentName(context, SoftBlocker.class);
+        try {
+            String selected = Settings.Secure.getString(context.getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (selected != null) {
+                for (String id : selected.split(":")) {
+                    if (expected.equals(ComponentName.unflattenFromString(id))) return true;
+                }
+                return false;
+            }
+        } catch (SecurityException unavailable) {
+            // Some devices only expose the AccessibilityManager list.
+        }
+        AccessibilityManager manager = context.getSystemService(AccessibilityManager.class);
         for (AccessibilityServiceInfo service :
                 manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
-            if (expected.equals(ComponentName.unflattenFromString(service.getId()))) return true;
+            String id = service.getId();
+            if (id != null && expected.equals(ComponentName.unflattenFromString(id))) return true;
         }
         return false;
     }
