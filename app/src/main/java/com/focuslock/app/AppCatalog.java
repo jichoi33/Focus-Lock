@@ -150,11 +150,16 @@ final class AppCatalog {
             String id = result.activityInfo.packageName;
             if (!excluded.contains(id)) entries.putIfAbsent(id, new Entry(id, result.loadLabel(pm).toString(), true, true));
         }
-        // Keep previous choices removable without offering hidden apps or automatic tools.
+        // Keep familiar launcher labels and include system and other apps without icons.
+        for (ApplicationInfo app : pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)) {
+            String id = app.packageName;
+            if ((app.flags & ApplicationInfo.FLAG_INSTALLED) == 0 || excluded.contains(id)
+                    || entries.containsKey(id)) continue;
+            entries.put(id, new Entry(id, app.loadLabel(pm).toString(), true, app.enabled));
+        }
+        // Uninstalled choices remain removable from Selected.
         for (String id : selected) {
-            if (excluded.contains(id) || entries.containsKey(id)) continue;
-            ApplicationInfo app = enabledApp(pm, id);
-            entries.put(id, new Entry(id, app == null ? id : app.loadLabel(pm).toString(), false, app != null));
+            if (!excluded.contains(id)) entries.putIfAbsent(id, new Entry(id, id, false, false));
         }
         List<Entry> list = new ArrayList<>(entries.values());
         Collator order = Collator.getInstance();

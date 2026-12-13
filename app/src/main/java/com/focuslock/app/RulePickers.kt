@@ -195,7 +195,8 @@ internal fun AppPickerDialog(
                     Column(Modifier.weight(1f)) {
                         Text(entry.label, style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal)
-                        if (!entry.available) Caption("Unavailable")
+                        if (entry.label != entry.id) Caption(entry.id)
+                        if (!entry.available) Caption(if (entry.listed) "Disabled" else "Unavailable")
                     }
                     Checkbox(checked, onCheckedChange = null)
                 }

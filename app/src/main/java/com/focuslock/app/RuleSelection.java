@@ -10,7 +10,7 @@ final class RuleSelection {
         Set<String> changed = new HashSet<>(selected);
         if (!selected.containsAll(visible)) changed.addAll(visible);
         else if (searching) changed.removeAll(visible);
-        else changed.clear(); // Includes old selections no longer listed by the launcher.
+        else changed.clear(); // Includes saved selections that are no longer installed.
         return changed;
     }
 

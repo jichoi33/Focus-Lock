@@ -81,7 +81,7 @@ Open **Emergency break** in the app or expanded notification. Check the availabl
 
 Tap **Allowlist** or **Blocklist** above **Start** to edit the rules. If the blocklist is empty, tap **Choose what to block**.
 
-**Allowed apps** shows apps with launcher icons and omits automatically allowed system tools. In **Selected**, you can remove saved choices that are no longer installed. **Deselect all** clears those choices too. During a search, only matching results change.
+**Allowed apps** and **Blocked apps** list installed apps in the current Android profile, including system apps and apps without launcher icons. Search by app name or package name. You can select disabled apps in advance. Their rules apply when you enable them. Automatically allowed tools stay off the list. Soft Lock acts on visible app windows and does not stop background services. In **Selected**, you can remove saved choices that are no longer installed. **Deselect all** clears those choices too. During a search, only matching results change.
 
 Soft Lock automatically allows essential system functions, including recognized system Settings search and suggestion providers in Allowlist mode. Allowlist also recognizes dedicated system handlers for connectivity, accessibility, sound, display, security and keyboard settings, preinstalled Samsung Device Care (including RAM Plus), Samsung Capture, clipboard and biometric system tools, and dedicated Android sharing, ringtone, file, folder and photo pickers. Apps opened from these tools follow the normal app rules. Selecting Gemini in Allowlist allows its recognized Google-hosted screens, in-app menus, and supported screens opened from within Gemini. Opening the Google app separately follows the Google app rule.
 
@@ -122,7 +122,7 @@ If Android stops a scheduled Hard Lock from starting in the background, tap the 
 
 ## Privacy
 
-Focus Lock stores your settings, selected apps and websites, and focus statistics on your device. It reads visible browser addresses to enforce your rules and does not store or transmit the addresses you visit. Optional diagnostics keep up to 50 decisions in memory, including elapsed seconds, window numbers and the rule applied. Only the 1-minute test report includes app IDs. Neither report includes screen text, account names or URLs. You can clear a report at any time. It expires 11 minutes after recording starts or when the process ends. The app contacts GitHub only when you check for or download an update. It verifies the APK digest, package, version and signing certificate before opening the Android installer.
+Focus Lock uses Android’s `QUERY_ALL_PACKAGES` permission to list installed apps for Soft Lock. The app list stays on your device, along with your settings, selected apps and websites, and focus statistics. It reads visible browser addresses to enforce your rules and does not store or transmit the addresses you visit. Optional diagnostics keep up to 50 decisions in memory, including elapsed seconds, window numbers and the rule applied. Only the 1-minute test report includes app IDs. Neither report includes screen text, account names or URLs. You can clear a report at any time. It expires 11 minutes after recording starts or when the process ends. The app contacts GitHub only when you check for or download an update. It verifies the APK digest, package, version and signing certificate before opening the Android installer.
 
 ## Build from source
 
