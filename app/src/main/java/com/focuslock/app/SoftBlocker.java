@@ -202,6 +202,7 @@ public final class SoftBlocker extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
+        BlockBackdrop.prepare(this);
         keyguard = getSystemService(KeyguardManager.class);
         windows = getSystemService(WindowManager.class);
         if (store == null) {

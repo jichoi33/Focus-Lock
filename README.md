@@ -88,7 +88,7 @@ Soft Lock automatically allows essential system functions, including recognized 
 - Choose **Done** after editing apps or websites, then **Save** in **Rules** to apply the lists, mode and browser options together. Closing an editor with unsaved changes asks for confirmation. Pasting a page link previews the affected domain. A rule for `youtube.com/shorts` covers all of `youtube.com` and its subdomains in supported browsers.
 - During a session, open **Rules** to view the current app and website lists. **Tighten rules** lets you remove allowed apps or add blocked apps and websites. Confirmed restrictions apply to the current and future sessions.
 - Tap **Add time** to extend Soft Lock. Scroll the wheel to choose 1, 2, 3, 6, 8 or 12 hours, or 1, 2, 3, 4, 5 or 7 days. The default is **1 day** (24 hours). The new end time appears below the wheel. Tap **Next**, check the deadline and confirm with the labeled button, such as **Add 1 day**. Back returns to the wheel with your selection intact. The timer keeps showing total hours, minutes and seconds. For example, adding 1 day with 07:00:00 left gives 31:00:00.
-- Soft Lock returns to Home after blocking an app or website in a regular session. It retries once if the same blocked window stays in front.
+- When Soft Lock blocks an app or website, the block screen shows its name above the same lake as the timer. In a regular session Focus Lock returns you to Home automatically. It retries once if the same blocked window stays in front.
 - If the accessibility service disconnects, the app shows **Blocking paused** and tries to notify you to reconnect. The countdown continues. Emergency breaks are unavailable while disconnected.
 
 ### Check an unexpected block

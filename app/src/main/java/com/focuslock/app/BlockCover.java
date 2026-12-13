@@ -3,6 +3,7 @@ package com.focuslock.app;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -17,6 +18,9 @@ import android.widget.TextView;
 
 final class BlockCover extends ScrollView {
     private final LinearLayout content;
+    private final View landscapeSpace;
+    private final ImageView icon;
+    private boolean dark;
     private final TextView heading;
     private final TextView deadline;
     private final TextView detail;
@@ -31,6 +35,8 @@ final class BlockCover extends ScrollView {
         super(context);
         this.onBack = onBack;
         setFillViewport(true);
+        setWillNotDraw(false);
+        setVerticalScrollBarEnabled(false);
         setFocusableInTouchMode(true);
         setClickable(true);
 
@@ -41,12 +47,17 @@ final class BlockCover extends ScrollView {
         addView(content, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
 
-        ImageView icon = new ImageView(getContext());
-        icon.setImageResource(R.drawable.ic_focus);
+        content.addView(new View(context), new LinearLayout.LayoutParams(0, 0, .34f));
+        icon = new ImageView(getContext());
+        icon.setImageResource(R.drawable.ic_cover_lock);
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        icon.setPadding(dp(19), dp(19), dp(19), dp(19));
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        content.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        content.addView(icon, new LinearLayout.LayoutParams(dp(78), dp(78)));
 
-        heading = addText(30, 16);
+        heading = addText(29, 18);
+        heading.setLetterSpacing(-.025f);
+        heading.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
         heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         deadline = addText(16, 8);
@@ -54,6 +65,8 @@ final class BlockCover extends ScrollView {
         detail = addText(15, 8);
 
         stopTest = addButton("End test", endTest, 24);
+        landscapeSpace = new View(context);
+        content.addView(landscapeSpace, new LinearLayout.LayoutParams(0, 0, .66f));
         updateAppearance(getResources().getConfiguration());
     }
 
@@ -67,12 +80,23 @@ final class BlockCover extends ScrollView {
         website = site;
     }
 
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        BlockBackdrop.draw(canvas, getWidth(), getHeight(), landscapeSpace.getHeight(),
+                getResources().getDisplayMetrics().density, dark);
+    }
+
     void updateAppearance(Configuration configuration) {
-        boolean dark = (configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK)
+        dark = (configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                dark ? new int[]{0xff101727, 0xff172139, 0xff191d2e}
-                     : new int[]{0xffedf3ff, 0xfff9fbff, 0xffe6edfc}));
+        setBackgroundColor(dark ? 0xff0d1729 : 0xfff4f7fd);
+        GradientDrawable seal = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                dark ? new int[]{0xff304e7d, 0xff1a2e51} : new int[]{0xffffffff, 0xffd6e7ff});
+        seal.setShape(GradientDrawable.OVAL);
+        seal.setStroke(dp(1), dark ? 0x665d94dc : 0xccffffff);
+        icon.setBackground(seal);
+        icon.setColorFilter(dark ? 0xffc8e3ff : 0xff2459b7);
+        invalidate();
         heading.setTextColor(dark ? 0xfff1f2f5 : 0xff142038);
         deadline.setTextColor(dark ? 0xffa9c7ff : 0xff173f87);
         detail.setTextColor(dark ? 0xffc1c3cb : 0xff555e70);

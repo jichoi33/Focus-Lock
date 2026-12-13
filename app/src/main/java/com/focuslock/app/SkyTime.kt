@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 
-private object SkySites {
+internal object SkySites {
     @Volatile var cached: Map<String, SkyClock.Site>? = null
         private set
 

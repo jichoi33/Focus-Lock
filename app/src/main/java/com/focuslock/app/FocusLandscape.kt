@@ -120,10 +120,20 @@ internal class FocusLandscape(private val dark: Boolean) {
             if (dark) Color(0xFFF7986D) else Color(0xFFFFB579), soft)
         val lower = lerp(lerp(glacier, shore, soft), flare, twilight)
         drawRect(surface)
-        drawRect(Brush.verticalGradient(listOf(sky, quiet), endY = top.coerceAtLeast(1f)),
-            size = Size(w, horizon))
-        drawRect(Brush.verticalGradient(0f to quiet, .43f to upper, .99f to lower,
-            startY = top, endY = horizon), topLeft = Offset(0f, top), size = Size(w, horizon - top))
+        // A long, eased gradient avoids a horizontal band or a hard edge behind the moon.
+        val start = (top - min(104.dp.toPx(), space * .45f)).coerceAtLeast(1f)
+        val offset = start / horizon
+        fun stop(fraction: Float) = offset + fraction * (1f - offset)
+        drawRect(Brush.verticalGradient(
+            0f to sky,
+            offset to quiet,
+            stop(.18f) to lerp(quiet, upper, .085f),
+            stop(.35f) to lerp(quiet, upper, .46f),
+            stop(.5f) to lerp(quiet, upper, .86f),
+            stop(.61f) to upper,
+            stop(.7f) to lerp(upper, lower, .1f),
+            stop(.86f) to lerp(upper, lower, .62f),
+            1f to lower, endY = horizon), size = Size(w, horizon))
         // Both modes share the same sky. Mountains move independently in the foreground.
         val arc = sin(PI * clock.progress).toFloat()
         val x = mix(32f, 310f, clock.progress) * sx
@@ -151,7 +161,7 @@ internal class FocusLandscape(private val dark: Boolean) {
             } else {
                 drawCircle(cool, 125f, Offset.Zero, alpha = visibility * (.4f + .6f * light))
                 drawCircle(halo, 56f, Offset.Zero, alpha = visibility * .48f * light)
-                drawCircle(lerp(upper, night, .42f), 21f, Offset.Zero, alpha = visibility)
+                drawCircle(night, 21f, Offset.Zero, alpha = .18f * visibility)
                 drawPath(moonPath(clock), moon, alpha = visibility)
             }
         }
