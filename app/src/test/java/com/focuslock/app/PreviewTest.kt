@@ -1,5 +1,8 @@
 package com.focuslock.app
 
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Rule
@@ -36,7 +39,7 @@ class PreviewTest {
         ui.onNodeWithText("Preview celebration").assertExists()
     }
 
-    @Test fun shortSwipeRecreatesTheCelebrationOnlyAfterSettling() {
+    @Test fun shortSwipeKeepsTheSameScene() {
         openFromSoftLock()
         val next = ui.onNodeWithText("Next")
         val original = next.fetchSemanticsNode().id
@@ -50,7 +53,41 @@ class PreviewTest {
             up()
         }
         ui.onNodeWithText("Soft Lock").assertIsDisplayed()
-        org.junit.Assert.assertNotEquals(original, next.fetchSemanticsNode().id)
+        org.junit.Assert.assertEquals(original, next.fetchSemanticsNode().id)
+    }
+
+    @Test fun incomingCelebrationWaitsThenRunsOnce() {
+        val playback = mutableStateOf(CelebrationPlayback.Waiting)
+        lateinit var progress: State<Float>
+        var confirmations = 0
+        ui.runOnUiThread {
+            ui.activity.setContent {
+                progress = rememberCelebrationEntrance(true, playback.value) { confirmations++ }
+            }
+        }
+        ui.waitForIdle()
+        ui.mainClock.autoAdvance = false
+        repeat(2) {
+            ui.mainClock.advanceTimeBy(400)
+            org.junit.Assert.assertEquals(0f, progress.value, 0f)
+            ui.runOnIdle { playback.value = CelebrationPlayback.Playing }
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            var previous = 0f
+            repeat(22) {
+                ui.mainClock.advanceTimeBy(100)
+                org.junit.Assert.assertTrue(progress.value >= previous)
+                previous = progress.value
+            }
+            org.junit.Assert.assertEquals(1f, progress.value, 0f)
+            org.junit.Assert.assertEquals(it + 1, confirmations)
+            ui.runOnIdle { playback.value = CelebrationPlayback.Leaving }
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            ui.mainClock.advanceTimeBy(300)
+            org.junit.Assert.assertEquals(1f, progress.value, 0f)
+            ui.runOnIdle { playback.value = CelebrationPlayback.Waiting }
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        }
+        ui.mainClock.autoAdvance = true
     }
 
     @Test fun swipeBothWaysAndRepeat() {

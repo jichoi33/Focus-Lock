@@ -32,22 +32,34 @@ internal data class CompletedLock(val mode: Int, val millis: Long, val hasNext: 
     val name = if (soft) FocusMode.Soft.label else FocusMode.Hard.label
 }
 
+internal enum class CelebrationPlayback { Waiting, Leaving, Playing }
+
 @Composable
-internal fun CompletionScreen(result: CompletedLock, playHaptic: Boolean = true, onDone: () -> Unit) = key(result) {
-    val animate = !LocalInspectionMode.current && ValueAnimator.areAnimatorsEnabled()
+internal fun rememberCelebrationEntrance(animate: Boolean, playback: CelebrationPlayback,
+                                         confirm: () -> Unit): State<Float> {
     val entrance = remember(animate) { Animatable(if (animate) 0f else 1f) }
-    val confirm = rememberCelebrationHaptic()
-    val hapticEnabled by rememberUpdatedState(playHaptic)
-    LaunchedEffect(entrance) {
+    LaunchedEffect(entrance, playback) {
         if (!animate) return@LaunchedEffect
+        // Hold the outgoing pose and keep the incoming page at frame zero until settled.
+        if (playback == CelebrationPlayback.Leaving) return@LaunchedEffect
+        entrance.snapTo(0f)
+        if (playback == CelebrationPlayback.Waiting) return@LaunchedEffect
         var felt = false
         entrance.animateTo(1f, tween(2000, easing = LinearEasing)) {
             if (!felt && value >= ARRIVAL) {
                 felt = true
-                if (hapticEnabled) confirm()
+                confirm()
             }
         }
     }
+    return entrance.asState()
+}
+
+@Composable
+internal fun CompletionScreen(result: CompletedLock, playback: CelebrationPlayback = CelebrationPlayback.Playing,
+                              onDone: () -> Unit) = key(result) {
+    val animate = !LocalInspectionMode.current && ValueAnimator.areAnimatorsEnabled()
+    val entrance = rememberCelebrationEntrance(animate, playback, rememberCelebrationHaptic())
     val time = if (animate) rememberInfiniteTransition(label = "Celebration").animateFloat(
         initialValue = 0f, targetValue = 12f,
         animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing)), label = "Sky and water"
@@ -98,11 +110,11 @@ internal fun CompletionScreen(result: CompletedLock, playHaptic: Boolean = true,
         }
         if (side) {
             Row(Modifier.fillMaxSize()) {
-                CelebrationScene(result.soft, time, entrance.asState(), slot, true, base, Modifier.weight(1f).fillMaxHeight())
+                CelebrationScene(result.soft, time, entrance, slot, true, base, Modifier.weight(1f).fillMaxHeight())
                 details(Modifier.weight(1f).fillMaxHeight())
             }
         } else {
-            CelebrationScene(result.soft, time, entrance.asState(), slot, false, base, Modifier.matchParentSize())
+            CelebrationScene(result.soft, time, entrance, slot, false, base, Modifier.matchParentSize())
             details(Modifier.widthIn(max = 540.dp).fillMaxSize())
         }
     }
