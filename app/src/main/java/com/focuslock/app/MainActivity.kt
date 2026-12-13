@@ -196,12 +196,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         unregisterReceiver(unlocked)
-        appPicker.clear()
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
+        appPicker.clear()
         hardStore.observe(hardChanged)
         softStore.observe(softChanged)
         completionStore.observe(completionChanged)

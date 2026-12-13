@@ -6,6 +6,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 
 // Only the service and storage boundaries are simulated. The histories and quota code are real.
+final class AppCatalog {
+    static java.util.Set<String> settingsApps(Context context) {
+        return java.util.Set.of("com.android.settings");
+    }
+}
+
 final class SessionClock {
     final int boot = 1;
     final long elapsed = SystemClock.elapsedRealtime();

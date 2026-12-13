@@ -126,8 +126,10 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SoftPolicyCard(activity.softEditor.allowlist) { activity.softEditor.allowlist = it }
                 GroupCard {
-                    ActionRow(if (activity.softEditor.allowlist) "Allowed apps" else "Blocked apps",
-                        value = (if (activity.softEditor.allowlist) activity.softEditor.allowedApps else activity.softEditor.blockedApps).size.toString()) {
+                    val allow = activity.softEditor.allowlist
+                    val selected = if (allow) activity.softEditor.allowedApps else activity.softEditor.blockedApps
+                    ActionRow(if (allow) "Allowed apps" else "Blocked apps",
+                        value = appCount(activity, selected, allow)) {
                         activity.sheet = Sheet.Apps
                     }
                     if (!activity.softEditor.allowlist) {
@@ -182,7 +184,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
             val title = if (allow) "Allowed apps" else "Blocked apps"
             val selected = if (allow) activity.softEditor.allowedApps else activity.softEditor.blockedApps
             val back = { activity.sheet = Sheet.Rules }
-            LoadApps(activity, title, back, selected, allow) { entries ->
+            LoadApps(activity, title, back, allow) { entries ->
                 val editable = remember(entries, selected) { selected.intersect(entries.mapTo(mutableSetOf()) { it.id }) }
                 AppPickerDialog(activity, title, entries, editable, allowBulkSelection = allow, close = back) {
                     if (allow) activity.softEditor.allowedApps = it else activity.softEditor.blockedApps = it

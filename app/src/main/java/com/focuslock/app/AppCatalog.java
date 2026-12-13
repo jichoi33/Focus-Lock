@@ -12,7 +12,7 @@ import android.telecom.TelecomManager;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,13 +22,11 @@ final class AppCatalog {
     static final class Entry {
         final String id;
         final String label;
-        final boolean listed;
         final boolean available;
 
-        Entry(String id, String label, boolean listed, boolean available) {
+        Entry(String id, String label, boolean available) {
             this.id = id;
             this.label = label;
-            this.listed = listed;
             this.available = available;
         }
     }
@@ -43,7 +41,6 @@ final class AppCatalog {
         TelecomManager telecom = context.getSystemService(TelecomManager.class);
         if (telecom != null) excluded.add(telecom.getDefaultDialerPackage());
         excluded.addAll(homeApps(pm));
-        excluded.addAll(settingsApps(pm));
         Intent install = new Intent(Intent.ACTION_VIEW)
                 .setDataAndType(Uri.parse("content://com.focuslock.app/update.apk"),
                         "application/vnd.android.package-archive");
@@ -88,10 +85,20 @@ final class AppCatalog {
         return packages;
     }
 
-    static Set<String> settingsApps(PackageManager pm) {
+    static Set<String> settingsApps(Context context) {
+        PackageManager pm = context.getPackageManager();
         Set<String> packages = new HashSet<>();
-        packages.add("com.android.settings");
-        for (String action : Arrays.asList(Settings.ACTION_SETTINGS, "com.android.settings.action.SETTINGS_SEARCH",
+        if (isSystemApp(pm, "com.android.settings")) packages.add("com.android.settings");
+        for (ResolveInfo settings : pm.queryIntentActivities(new Intent(Settings.ACTION_SETTINGS),
+                PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY)) {
+            packages.add(settings.activityInfo.packageName);
+        }
+        return packages;
+    }
+
+    private static Set<String> settingsHelpers(PackageManager pm) {
+        Set<String> packages = new HashSet<>();
+        for (String action : Arrays.asList("com.android.settings.action.SETTINGS_SEARCH",
                 "android.settings.APP_SEARCH_SETTINGS")) {
             for (ResolveInfo settings : pm.queryIntentActivities(new Intent(action),
                     PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY)) {
@@ -118,7 +125,11 @@ final class AppCatalog {
 
     static Set<String> automatic(Context context, boolean allowlist) {
         Set<String> excluded = essentials(context);
-        if (allowlist) addAllowlistTools(context, excluded);
+        Set<String> tools = settingsHelpers(context.getPackageManager());
+        if (allowlist) addAllowlistTools(context, tools);
+        // The main Settings app can also handle search, Wi-Fi or other dedicated intents.
+        tools.removeAll(settingsApps(context));
+        excluded.addAll(tools);
         return excluded;
     }
 
@@ -141,27 +152,23 @@ final class AppCatalog {
         return false;
     }
 
-    static List<Entry> choices(Context context, Set<String> selected, boolean allowlist) {
+    static List<Entry> choices(Context context, boolean allowlist) {
         PackageManager pm = context.getPackageManager();
         Set<String> excluded = automatic(context, allowlist);
-        Map<String, Entry> entries = new LinkedHashMap<>();
+        Map<String, ResolveInfo> launcherApps = new HashMap<>();
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         for (ResolveInfo result : pm.queryIntentActivities(launcher, 0)) {
-            String id = result.activityInfo.packageName;
-            if (!excluded.contains(id)) entries.putIfAbsent(id, new Entry(id, result.loadLabel(pm).toString(), true, true));
+            launcherApps.putIfAbsent(result.activityInfo.packageName, result);
         }
-        // Keep familiar launcher labels and include system and other apps without icons.
+        // Only installed packages can appear, even if an old selection still references one.
+        List<Entry> list = new ArrayList<>();
         for (ApplicationInfo app : pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)) {
             String id = app.packageName;
-            if ((app.flags & ApplicationInfo.FLAG_INSTALLED) == 0 || excluded.contains(id)
-                    || entries.containsKey(id)) continue;
-            entries.put(id, new Entry(id, app.loadLabel(pm).toString(), true, app.enabled));
+            if ((app.flags & ApplicationInfo.FLAG_INSTALLED) == 0 || excluded.contains(id)) continue;
+            ResolveInfo icon = launcherApps.get(id);
+            CharSequence label = icon == null ? app.loadLabel(pm) : icon.loadLabel(pm);
+            list.add(new Entry(id, label.toString(), app.enabled));
         }
-        // Uninstalled choices remain removable from Selected.
-        for (String id : selected) {
-            if (!excluded.contains(id)) entries.putIfAbsent(id, new Entry(id, id, false, false));
-        }
-        List<Entry> list = new ArrayList<>(entries.values());
         Collator order = Collator.getInstance();
         list.sort((left, right) -> order.compare(left.label, right.label));
         return list;

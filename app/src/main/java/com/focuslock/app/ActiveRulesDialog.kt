@@ -32,7 +32,7 @@ internal fun TightenRulesDialog(activity: MainActivity, state: FocusSnapshot, cl
                 Caption(if (session.allowlist) "Allowlist" else "Blocklist")
                 GroupCard {
                     ActionRow(if (session.allowlist) "Allowed apps" else "Blocked apps", icon = "List",
-                        value = session.apps.size.toString()) { activity.sheet = Sheet.CurrentApps }
+                        value = appCount(activity, session.apps, session.allowlist)) { activity.sheet = Sheet.CurrentApps }
                     if (!session.allowlist) {
                         InsetDivider()
                         ActionRow("Blocked websites", value = session.sites.size.toString()) {
@@ -62,10 +62,10 @@ internal fun TightenRulesDialog(activity: MainActivity, state: FocusSnapshot, cl
         }
         Sheet.CurrentApps -> {
             val title = if (session.allowlist) "Allowed apps" else "Blocked apps"
-            LoadApps(activity, title, back, session.apps, session.allowlist) { choices ->
+            LoadApps(activity, title, back, session.allowlist) { choices ->
                 val labels = remember(choices, session.apps) {
                     choices.filter { it.id in session.apps }.map {
-                        if (it.available) it.label else "${it.label} (unavailable)"
+                        if (it.available) it.label else "${it.label} (disabled)"
                     }
                 }
                 CurrentRulesList(title, labels, back, if (session.allowlist) "Essential apps only." else "No blocked apps.")
@@ -74,7 +74,7 @@ internal fun TightenRulesDialog(activity: MainActivity, state: FocusSnapshot, cl
         Sheet.CurrentSites -> CurrentRulesList("Blocked websites", session.sites.sorted(), back, "No blocked websites.")
         Sheet.TightenApps -> {
             val title = if (session.allowlist) "Remove allowed apps" else "Add blocked apps"
-            LoadApps(activity, title, back, session.apps, session.allowlist) { choices ->
+            LoadApps(activity, title, back, session.allowlist) { choices ->
                 val entries = remember(choices, session.apps, session.allowlist) {
                     choices.filter { (it.id in session.apps) == session.allowlist }
                 }

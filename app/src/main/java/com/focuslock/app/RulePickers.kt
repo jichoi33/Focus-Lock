@@ -38,13 +38,25 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 
 @Composable
-internal fun LoadApps(activity: MainActivity, title: String, close: () -> Unit,
-                     selected: Set<String>, allowlist: Boolean,
-                     content: @Composable (List<AppCatalog.Entry>) -> Unit) {
-    val apps by produceState<List<AppCatalog.Entry>?>(null, activity, selected, allowlist) {
-        value = activity.appPicker.choices(activity, selected, allowlist)
+private fun appChoices(activity: MainActivity, allowlist: Boolean): List<AppCatalog.Entry>? {
+    val picker = activity.appPicker
+    val apps by produceState<List<AppCatalog.Entry>?>(null, picker, picker.revision, allowlist) {
+        value = picker.choices(activity, allowlist)
     }
-    val loaded = apps
+    return apps
+}
+
+@Composable
+internal fun appCount(activity: MainActivity, selected: Set<String>, allowlist: Boolean): String {
+    if (selected.isEmpty()) return "0"
+    val apps = appChoices(activity, allowlist) ?: return "…"
+    return remember(apps, selected) { apps.count { it.id in selected }.toString() }
+}
+
+@Composable
+internal fun LoadApps(activity: MainActivity, title: String, close: () -> Unit,
+                     allowlist: Boolean, content: @Composable (List<AppCatalog.Entry>) -> Unit) {
+    val loaded = appChoices(activity, allowlist)
     if (loaded == null) FocusDialog(title, close) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
     } else content(loaded)
@@ -96,9 +108,11 @@ internal fun AppPickerDialog(
     allowBulkSelection: Boolean = false,
     applySelection: (Set<String>) -> Unit
 ) {
-    var selection by rememberSaveable(title, stateSaver = Saver<Set<String>, ArrayList<String>>(
+    var pending by rememberSaveable(title, stateSaver = Saver<Set<String>, ArrayList<String>>(
         save = { ArrayList(it) }, restore = { it.toSet() }
     )) { mutableStateOf(initialSelection) }
+    val installed = remember(applications) { applications.mapTo(mutableSetOf()) { it.id } }
+    val selection = remember(pending, installed) { pending.intersect(installed) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val iconCache = activity.appPicker.icons
     val requestClose = { if (selection == initialSelection) close() else confirmDiscard = true }
@@ -108,11 +122,9 @@ internal fun AppPickerDialog(
     val allListState = rememberLazyListState()
     val selectedListState = rememberLazyListState()
     val query = (if (selectedOnly) selectedQuery else allQuery).trim()
-    val filtered = remember(applications, query, initialSelection, if (selectedOnly) selection else null) {
+    val filtered = remember(applications, query, if (selectedOnly) selection else null) {
         applications.filter { entry ->
-            // Previously saved, unlisted apps remain removable in Selected and Remove allowed apps.
-            val visible = if (selectedOnly) entry.id in selection else entry.listed || entry.id !in initialSelection
-            visible &&
+            (!selectedOnly || entry.id in selection) &&
                 (query.isEmpty() || entry.label.contains(query, ignoreCase = true) ||
                     entry.id.contains(query, ignoreCase = true))
         }
@@ -170,7 +182,7 @@ internal fun AppPickerDialog(
                         else -> "Select search results"
                     }
                     TextButton(onClick = {
-                        selection = RuleSelection.toggleApps(selection, ids, query.isNotEmpty())
+                        pending = RuleSelection.toggleApps(selection, ids, query.isNotEmpty())
                     }, modifier = Modifier.fillMaxWidth()) { Text(label) }
                     InsetDivider()
                 }
@@ -187,7 +199,7 @@ internal fun AppPickerDialog(
                     .background(if (checked) MaterialTheme.colorScheme.primaryContainer.copy(.7f)
                         else MaterialTheme.colorScheme.surface)
                     .toggleable(checked, role = Role.Checkbox) { value ->
-                    selection = if (value) selection + entry.id else selection - entry.id
+                    pending = if (value) selection + entry.id else selection - entry.id
                 }.padding(horizontal = 13.dp, vertical = 9.dp).heightIn(min = 42.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                     icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(30.dp)) }
@@ -196,7 +208,7 @@ internal fun AppPickerDialog(
                         Text(entry.label, style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal)
                         if (entry.label != entry.id) Caption(entry.id)
-                        if (!entry.available) Caption(if (entry.listed) "Disabled" else "Unavailable")
+                        if (!entry.available) Caption("Disabled")
                     }
                     Checkbox(checked, onCheckedChange = null)
                 }

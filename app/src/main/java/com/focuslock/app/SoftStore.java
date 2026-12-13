@@ -40,6 +40,23 @@ final class SoftStore {
     SoftStore(Context context) {
         this.context = context;
         prefs = context.getSharedPreferences("soft_lock", Context.MODE_PRIVATE);
+        if (!prefs.getBoolean("settings_selectable", false)) initializeSettingsChoice();
+    }
+
+    // Preserve the old exemption once, keeping the session and saved choices independent.
+    private void initializeSettingsChoice() {
+        Set<String> settings = AppCatalog.settingsApps(context);
+        SharedPreferences.Editor edit = prefs.edit().putBoolean("settings_selectable", true);
+        Set<String> defaults = settings;
+        if (prefs.getBoolean("allowlist", false)) {
+            Set<String> session = new HashSet<>(prefs.getStringSet("apps", Collections.emptySet()));
+            session.addAll(settings);
+            edit.putStringSet("apps", session);
+            defaults = session;
+        }
+        Set<String> saved = new HashSet<>(prefs.getStringSet("allow_apps", defaults));
+        saved.addAll(settings);
+        edit.putStringSet("allow_apps", saved).apply();
     }
 
     String sessionId() { return prefs.getString("session_id", "soft/legacy"); }
