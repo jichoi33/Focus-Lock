@@ -21,6 +21,8 @@ Focus Lock opens on **Soft Lock**. Swipe right across the timer to switch to **H
 
 Soft Lock looks out over a lake and wooded hills. Hard Lock overlooks snowy peaks. Both share a sky that follows your local time. At sunset the moon takes over and crosses the sky until sunrise. Its phase follows the lunar cycle. Its path illustrates the night, so it can be visible even when the actual moon is below the horizon.
 
+On the timer screens, light ripples across the water. Fireflies appear at dusk over the Soft Lock lake, and wind carries snow off the Hard Lock summit. The animation pauses while a dialog is open or the app is in the background. Turning off animations in Android keeps the scene still.
+
 Focus Lock estimates sunrise and sunset from the date and a representative city in your phone’s time zone. Times can differ from your location. A fixed UTC offset uses an equatorial estimate. The sky works offline without location permission and has no effect on lock deadlines.
 
 | Mode | What it does | What Android needs |

@@ -10,6 +10,8 @@ import androidx.compose.ui.util.lerp as mix
 import kotlin.math.*
 import kotlin.random.Random
 
+internal val minimumLandscapeSpace = 88.dp
+
 /** All scenes share these projection rules, including the point where the trail meets the summit. */
 internal class LandscapeFrame(width: Float, val top: Float, val space: Float, clock: SkyClock) {
     val shore = top + space * .625f
@@ -106,7 +108,7 @@ internal class FocusLandscape(private val dark: Boolean) {
         listOf(color, color.copy(alpha = 0f)), center = Offset.Zero, radius = radius)
 
     fun paint(scope: DrawScope, top: Float, space: Float, soft: Float, clock: SkyClock,
-              wide: Boolean = false) = with(scope) {
+              wide: Boolean = false, movingWater: Boolean = false) = with(scope) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@with
@@ -122,7 +124,7 @@ internal class FocusLandscape(private val dark: Boolean) {
             else lerp(Color(0xFFE5ECFF), Color(0xFFE1F3FF), day)
         val mid = lerp(quiet, if (dark) Color(0xFF514264) else Color(0xFFFFE5CF),
             soft * (.22f + .52f * twilight + .61f * day))
-        if ((!wide && w > h) || space < 88.dp.toPx() || top < 0 || f.shore >= h) {
+        if ((!wide && w > h) || space < minimumLandscapeSpace.toPx() || top < 0 || f.shore >= h) {
             drawRect(Brush.verticalGradient(listOf(high, mid, surface)))
             return@with
         }
@@ -195,10 +197,12 @@ internal class FocusLandscape(private val dark: Boolean) {
                 radius, center, alpha = shine)
         }
         withTransform({ translate(0f, f.shore); scale(w / 360f, depth / 100f, Offset.Zero) }) {
+            // Home draws the bright crests in a separate layer. Keep a quieter texture below.
+            val texture = if (movingWater) .12f else .25f
             ripples.forEachIndexed { i, path ->
-                drawPath(path, if (i % 2 == 0) Color.White else Color(0xFF041C42), .25f, style = Stroke(.38f))
+                drawPath(path, if (i % 2 == 0) Color.White else Color(0xFF041C42), texture, style = Stroke(.38f))
             }
-            translate(f.body.x * 360f / w, 0f) {
+            if (!movingWater) translate(f.body.x * 360f / w, 0f) {
                 reflection.forEachIndexed { i, path ->
                     drawPath(path, moon, (.96f - .07f * i) * shine, style = Stroke(.57f, cap = StrokeCap.Round))
                 }

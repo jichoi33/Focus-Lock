@@ -11,7 +11,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.unit.dp
 import kotlin.math.*
 
 internal const val ARRIVAL = .58f
@@ -40,7 +39,7 @@ internal fun CelebrationScene(soft: Boolean, time: State<Float>?, entrance: Stat
         Canvas(Modifier.matchParentSize()) {
             val top = if (side) size.height * .1f else slot.top
             val height = if (side) size.height * .86f else slot.height
-            if (height < 88.dp.toPx() || size.width <= 0f) return@Canvas
+            if (height < minimumLandscapeSpace.toPx() || size.width <= 0f) return@Canvas
             val frame = LandscapeFrame(size.width, top, height, sky.value)
             clipRect(top = top, bottom = top + height) {
                 effects.draw(this, frame, soft, time?.value ?: 1.35f, entrance.value)
