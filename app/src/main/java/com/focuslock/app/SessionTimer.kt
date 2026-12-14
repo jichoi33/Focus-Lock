@@ -69,7 +69,8 @@ internal fun TimerOption(label: String, icon: String, onClick: () -> Unit) {
 @Composable
 internal fun SessionTimer(
     duration: DurationInput, edit: () -> Unit, label: String, start: () -> Unit,
-    option: String?, icon: String, open: () -> Unit, test: (() -> Unit)? = null
+    option: String?, icon: String, open: () -> Unit, test: (() -> Unit)? = null,
+    startEnabled: Boolean = true
 ) {
     TimerLayout(face = {
         Column(Modifier.fillMaxWidth().clip(FocusDesign.card)
@@ -88,7 +89,7 @@ internal fun SessionTimer(
         }
     }) {
         if (option != null) TimerOption(option, icon, open)
-        PrimaryButton(label, start)
+        PrimaryButton(label, start, enabled = startEnabled)
         if (test != null) TextButton(onClick = test, modifier = Modifier.fillMaxWidth()) {
             Text("Try a 1-minute test")
         }

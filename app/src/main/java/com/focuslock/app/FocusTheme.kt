@@ -28,6 +28,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.TextStyle
 
 private val light = lightColorScheme(
     primary = Color(0xFF124FBF), onPrimary = Color.White, secondary = Color(0xFF465F87),
+    secondaryContainer = Color(0xFFDBE8FF), onSecondaryContainer = Color(0xFF173F87),
     primaryContainer = Color(0xFFE9F1FF), onPrimaryContainer = Color(0xFF173F87),
     background = Color(0xFFF4F6FA), onBackground = Color(0xFF142038),
     surface = Color.White, onSurface = Color(0xFF142038),
@@ -73,6 +75,7 @@ private val light = lightColorScheme(
 )
 private val dark = darkColorScheme(
     primary = Color(0xFFA9C7FF), onPrimary = Color(0xFF102E62), secondary = Color(0xFFB1C5E4),
+    secondaryContainer = Color(0xFF304C76), onSecondaryContainer = Color(0xFFE2EEFF),
     primaryContainer = Color(0xFF243A5F), onPrimaryContainer = Color(0xFFD5E4FF),
     background = Color(0xFF101725), onBackground = Color(0xFFF1F2F5),
     surface = Color(0xFF192439), onSurface = Color(0xFFF1F2F5),
@@ -165,7 +168,7 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
     val hours = total / 60
     val minutes = total % 60
     val hourStep = DurationLabels.stepFor(hours)
-    val minimumMinutes = if (hours == 0) 1 else 0
+    val minimumMinutes = if (hours == 0) 5 else 0
     val days = hours >= 24
     val reveal by animateFloatAsState(if (days) 1f else 0f, tween(190), label = "Day wheel")
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -184,8 +187,12 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
                         if (days && step < 24) "$step hours" else DurationLabels.wheelLabel(step)
                     }) { step ->
                     val nextHours = DurationLabels.hoursAt(step)
-                    val nextMinutes = if (nextHours >= 24) 0 else minutes
-                    onChange(DurationInput.of((nextHours * 60 + nextMinutes).coerceAtLeast(1)))
+                    val nextMinutes = when {
+                        nextHours >= 24 -> 0
+                        nextHours == 0 && minutes == 0 -> 5
+                        else -> minutes
+                    }
+                    onChange(DurationInput.of(nextHours * 60 + nextMinutes))
                 }
                 if (reveal < 1f) {
                     // Clip the sliding column, keeping its content and touch target at normal scale.
@@ -196,8 +203,8 @@ internal fun DurationFields(value: DurationInput, onChange: (DurationInput) -> U
                                 textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineLarge,
                                 color = MaterialTheme.colorScheme.primary)
                         } else key(minimumMinutes) {
-                            NumberWheel("Minutes", minutes, minimumMinutes..59, rowHeight,
-                                Modifier.requiredWidth(half), format = { it.toString().padStart(2, '0') }) { next ->
+                            MinuteWheel("Minutes", minutes, minimumMinutes..55, rowHeight,
+                                Modifier.requiredWidth(half)) { next ->
                                 if (hours < 24) onChange(DurationInput.of(hours * 60 + next))
                             }
                         }
@@ -243,6 +250,17 @@ internal fun WheelRow(modifier: Modifier = Modifier, clockColumns: Int = 0,
         }
         Row(Modifier.fillMaxWidth()) { content(rowHeight) }
     }
+}
+
+// Preserve a previously saved minute until the user explicitly picks another value.
+// Keep the options stable for the entire gesture, including configuration changes.
+@Composable
+internal fun MinuteWheel(label: String, value: Int, range: IntRange, rowHeight: Dp, modifier: Modifier,
+                         onChange: (Int) -> Unit) {
+    val initial = rememberSaveable(range.first, range.last) { value }
+    val choices = remember(range, initial) { ((range step 5).toList() + initial).distinct().sorted() }
+    NumberWheel(label, choices.indexOf(value), choices.indices, rowHeight, modifier,
+        format = { choices[it].toString().padStart(2, '0') }) { onChange(choices[it]) }
 }
 
 @Composable

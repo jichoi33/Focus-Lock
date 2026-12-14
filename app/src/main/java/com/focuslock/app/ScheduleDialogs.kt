@@ -293,8 +293,7 @@ private fun ScheduleTimeDialog(title: String, initial: Int, use24Hour: Boolean, 
             WheelRow(clockColumns = if (use24Hour) 2 else 3) { rowHeight ->
                 NumberWheel("Hours", hour, if (use24Hour) 0..23 else 1..12, rowHeight, Modifier.weight(1f),
                     format = { if (use24Hour) it.toString().padStart(2, '0') else it.toString() }) { hour = it }
-                NumberWheel("Minutes", minute, 0..59, rowHeight, Modifier.weight(1f),
-                    format = { it.toString().padStart(2, '0') }) { minute = it }
+                MinuteWheel("Minutes", minute, 0..55, rowHeight, Modifier.weight(1f)) { minute = it }
                 if (!use24Hour) NumberWheel("AM/PM", period, 0..1, rowHeight, Modifier.weight(1f),
                     format = { if (it == 0) "AM" else "PM" }) { period = it }
             }

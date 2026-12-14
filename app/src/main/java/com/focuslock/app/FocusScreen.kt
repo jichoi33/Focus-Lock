@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -282,9 +285,13 @@ internal fun ScheduleList(activity: MainActivity, state: FocusSnapshot, close: (
     }
     val activeIds = state.hard.active.map { it.rule.id }.toSet()
     val enforced = state.hardEnforced && state.admin && state.secure
-    val scheduled = state.rules.filterNot { it.quick() }.sortedWith(
-        compareBy<Rule> { it.id !in activeIds }.thenBy { nextByRule[it.id]?.start ?: Long.MAX_VALUE }
-    )
+    // Re-sort on the next visit, never move a switch under the user's finger.
+    val order = remember {
+        state.rules.sortedWith(compareBy<Rule> { it.id !in activeIds }
+            .thenBy { nextByRule[it.id]?.start ?: Long.MAX_VALUE })
+            .mapIndexed { index, rule -> rule.id to index }.toMap()
+    }
+    val scheduled = state.rules.filterNot { it.quick() }.sortedBy { order[it.id] ?: Int.MAX_VALUE }
     FocusDialog("Schedules", close) {
         Column(Modifier.weight(1f, fill = false).heightIn(max = 540.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -356,8 +363,19 @@ private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean, en
             active -> Text(if (enforced) "Active" else "Not running",
                 color = if (enforced) colors.primary else colors.error, style = MaterialTheme.typography.labelMedium)
             ended -> TextButton(onClick = onDelete, enabled = changesAllowed) { Text("Delete") }
-            else -> Switch(rule.enabled, { onToggle() }, enabled = changesAllowed || !rule.enabled,
-                modifier = Modifier.semantics { contentDescription = activity.scheduleDescription(rule) })
+            else -> {
+                val locked = !changesAllowed && rule.enabled
+                Switch(rule.enabled, { onToggle() }, enabled = !locked,
+                    colors = SwitchDefaults.colors(disabledCheckedTrackColor = colors.primary,
+                        disabledCheckedThumbColor = colors.onPrimary, disabledCheckedIconColor = colors.primary),
+                    thumbContent = if (!locked) null else ({
+                        Symbol("Lock", modifier = Modifier.size(15.dp), tint = colors.primary)
+                    }),
+                    modifier = Modifier.semantics {
+                        contentDescription = activity.scheduleDescription(rule)
+                        if (locked) stateDescription = "On, locked until Soft Lock ends"
+                    })
+            }
         }
     }
 }
@@ -412,8 +430,23 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
             }
         }
     } else {
-        val empty = !activity.softEditor.allowlist && activity.softEditor.blockedApps.isEmpty() && activity.softEditor.blockedSites.isEmpty()
+        val editor = activity.softEditor
+        // A saved package name alone does not mean there is anything left to block.
+        val apps = editor.blockedApps
+        val hasTargets = when {
+            editor.allowlist || editor.blockedSites.isNotEmpty() -> true
+            apps.isEmpty() -> false
+            else -> key(apps, activity.appPicker.revision) {
+                produceState<Boolean?>(null) {
+                    value = withContext(Dispatchers.IO) {
+                        AppCatalog.hasSelectedApp(activity.applicationContext, apps, false)
+                    }
+                }.value
+            }
+        }
+        val empty = hasTargets == false
         val label = when {
+            hasTargets == null -> "Checking apps…"
             empty -> "Choose what to block"
             state.softConnection == SoftConnection.Connecting -> "Connecting…"
             !state.blockingConnected -> "Connect Soft Lock"
@@ -423,6 +456,7 @@ private fun SoftWorkspace(activity: MainActivity, state: FocusSnapshot) {
             { if (empty) activity.sheet = Sheet.Rules else activity.startSoft() },
             if (empty) null else if (activity.softEditor.allowlist) "Allowlist" else "Blocklist",
             "List", { activity.sheet = Sheet.Rules },
+            startEnabled = hasTargets != null,
             test = if (state.softConnection == SoftConnection.Off) ({ activity.startSoft(test = true) }) else null)
     }
 }
@@ -455,10 +489,11 @@ internal fun ActionRow(title: String, description: String? = null, value: String
 
 @Composable
 internal fun SwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit, enabled: Boolean = true) {
-    Row(Modifier.fillMaxWidth().heightIn(min = FocusDesign.actionHeight).padding(horizontal = 16.dp, vertical = 5.dp),
+    Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch,
+        onValueChange = onChecked).heightIn(min = FocusDesign.actionHeight).padding(horizontal = 16.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked, onChecked, enabled = enabled)
+        Switch(checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

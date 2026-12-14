@@ -16,7 +16,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -30,6 +34,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -62,6 +67,16 @@ internal fun LoadApps(activity: MainActivity, title: String, close: () -> Unit,
     } else content(loaded)
 }
 
+private enum class AppFilter(val label: String) {
+    All("All"), User("User apps"), System("System apps");
+
+    fun matches(app: AppCatalog.Entry) = when (this) {
+        All -> true
+        User -> !app.system
+        System -> app.system
+    }
+}
+
 @Composable
 private fun AppPickerFrame(
     title: String, action: String, close: () -> Unit, apply: () -> Unit,
@@ -74,7 +89,7 @@ private fun AppPickerFrame(
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
                 contentAlignment = Alignment.TopCenter) {
-                val compact = maxHeight < 340.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val compact = maxHeight < 400.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                 Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(
                     horizontal = if (compact) 8.dp else 20.dp, vertical = if (compact) 2.dp else 12.dp
                 ), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
@@ -116,15 +131,16 @@ internal fun AppPickerDialog(
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val iconCache = activity.appPicker.icons
     val requestClose = { if (selection == initialSelection) close() else confirmDiscard = true }
+    var filter by rememberSaveable { mutableStateOf(AppFilter.All) }
     var selectedOnly by rememberSaveable { mutableStateOf(false) }
     var allQuery by rememberSaveable { mutableStateOf("") }
     var selectedQuery by rememberSaveable { mutableStateOf("") }
     val allListState = rememberLazyListState()
     val selectedListState = rememberLazyListState()
     val query = (if (selectedOnly) selectedQuery else allQuery).trim()
-    val filtered = remember(applications, query, if (selectedOnly) selection else null) {
+    val filtered = remember(applications, query, filter, if (selectedOnly) selection else null) {
         applications.filter { entry ->
-            (!selectedOnly || entry.id in selection) &&
+            filter.matches(entry) && (!selectedOnly || entry.id in selection) &&
                 (query.isEmpty() || entry.label.contains(query, ignoreCase = true) ||
                     entry.searchLabel.contains(query, ignoreCase = true) || entry.id.contains(query, ignoreCase = true))
         }
@@ -139,8 +155,24 @@ internal fun AppPickerDialog(
         }
     }
     val filters: @Composable () -> Unit = {
-        ChoiceStrip(listOf("All apps", "Selected (${selection.size})"), if (selectedOnly) 1 else 0) {
-            selectedOnly = it == 1
+        Column {
+            ChoiceStrip(listOf("All apps", "Selected (${selection.size})"), if (selectedOnly) 1 else 0) {
+                selectedOnly = it == 1
+            }
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val shortLabels = LocalConfiguration.current.screenWidthDp < 360 * LocalDensity.current.fontScale
+                AppFilter.entries.forEach { option ->
+                    val label = if (shortLabels) option.label.removeSuffix(" apps") else option.label
+                    FilterChip(selected = filter == option, onClick = {
+                        filter = option
+                        allListState.requestScrollToItem(0)
+                        selectedListState.requestScrollToItem(0)
+                    }, label = { Text(label, style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                        modifier = Modifier.weight(if (option == AppFilter.All) .56f else 1f)
+                            .semantics { role = Role.RadioButton })
+                }
+            }
         }
     }
     AppPickerFrame(title, action, requestClose, { applySelection(selection) }, filters, search = {
@@ -168,6 +200,7 @@ internal fun AppPickerDialog(
                 Caption(when {
                     selectedOnly && selection.isEmpty() -> "No apps selected yet."
                     query.isNotEmpty() -> "No apps match your search."
+                    filter != AppFilter.All -> "No apps match this filter."
                     else -> "No apps available."
                 }, Modifier.padding(vertical = 16.dp))
             }
@@ -175,14 +208,14 @@ internal fun AppPickerDialog(
                 item {
                     val ids = remember(filtered) { filtered.mapTo(mutableSetOf()) { it.id } }
                     val allSelected = selection.containsAll(ids)
+                    val verb = if (allSelected) "Deselect" else "Select"
                     val label = when {
-                        query.isEmpty() && allSelected -> "Deselect all"
-                        query.isEmpty() -> "Select all"
-                        allSelected -> "Deselect search results"
-                        else -> "Select search results"
+                        query.isNotEmpty() -> "$verb search results"
+                        filter != AppFilter.All -> "$verb filtered apps"
+                        else -> "$verb all"
                     }
                     TextButton(onClick = {
-                        pending = RuleSelection.toggleApps(selection, ids, query.isNotEmpty())
+                        pending = RuleSelection.toggleApps(selection, ids, query.isNotEmpty() || filter != AppFilter.All)
                     }, modifier = Modifier.fillMaxWidth()) { Text(label) }
                     InsetDivider()
                 }

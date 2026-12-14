@@ -24,12 +24,14 @@ final class AppCatalog {
         final String label;
         final String searchLabel;
         final boolean available;
+        final boolean system;
 
-        Entry(String id, String label, String searchLabel, boolean available) {
+        Entry(String id, String label, String searchLabel, ApplicationInfo app) {
             this.id = id;
             this.label = label;
             this.searchLabel = searchLabel;
-            this.available = available;
+            this.available = app.enabled;
+            this.system = isSystemApp(app);
         }
     }
 
@@ -121,10 +123,13 @@ final class AppCatalog {
         return packages;
     }
 
+    private static boolean isSystemApp(ApplicationInfo app) {
+        return (app.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+    }
+
     private static boolean isSystemApp(PackageManager pm, String id) {
         try {
-            ApplicationInfo app = pm.getApplicationInfo(id, 0);
-            return (app.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+            return isSystemApp(pm.getApplicationInfo(id, 0));
         } catch (PackageManager.NameNotFoundException ignored) {
             return false;
         }
@@ -183,11 +188,11 @@ final class AppCatalog {
             if (settings.contains(id)) {
                 // The picker uses English, but also match the device's own name for Settings.
                 String localName = app.loadLabel(context.getApplicationContext().getPackageManager()).toString();
-                list.add(new Entry(id, "Android Settings", localName, app.enabled));
+                list.add(new Entry(id, "Android Settings", localName, app));
             } else {
                 ResolveInfo icon = launcherApps.get(id);
                 String label = (icon == null ? app.loadLabel(pm) : icon.loadLabel(pm)).toString();
-                list.add(new Entry(id, label, label, app.enabled));
+                list.add(new Entry(id, label, label, app));
             }
         }
         Collator order = Collator.getInstance();

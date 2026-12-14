@@ -90,4 +90,54 @@ class AppPickerTest {
         ui.onNodeWithText("Save").performClick()
         ui.runOnIdle { assertEquals(setOf(settings), SoftStore(ui.activity).selectedApps(true)) }
     }
+
+    @Test fun staleBlocklistDoesNotOfferConnectOrStart() {
+        ui.runOnIdle {
+            ui.activity.softEditor.blockedApps = setOf("example.uninstalled")
+            ui.activity.saveRules()
+        }
+        ui.waitUntil(5000) { ui.onAllNodesWithText("Choose what to block").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Choose what to block").performClick()
+        val empty = hasText("Blocked apps") and hasText("0")
+        ui.waitUntil(5000) { ui.onAllNodes(empty).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Save").performClick()
+        ui.onNodeWithText("Choose what to block").assertIsDisplayed()
+        ui.runOnIdle { ui.activity.softEditor.blockedSites = setOf("example.org") }
+        ui.onNodeWithText("Connect Soft Lock").assertIsDisplayed()
+    }
+
+    @Test fun bulkChangesRespectTypeSearchAndHiddenSelections() {
+        val userId = "example.personal"
+        ui.runOnIdle {
+            installSettings()
+            shadowOf(ui.activity.packageManager).installPackage(PackageInfo().apply {
+                packageName = userId
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = userId
+                    nonLocalizedLabel = "Personal"
+                    flags = ApplicationInfo.FLAG_INSTALLED
+                }
+            })
+            ui.activity.softEditor.allowlist = true
+            ui.activity.softEditor.allowedApps = setOf(settings)
+            ui.activity.sheet = Sheet.Apps
+        }
+        ui.waitUntil(5000) { ui.onAllNodesWithText(settings).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("User apps").performClick()
+        ui.onNodeWithText(settings).assertDoesNotExist()
+        ui.onNodeWithText("Personal").assertIsDisplayed()
+        ui.onNodeWithText("Select filtered apps").performClick()
+        ui.onNodeWithText("System apps").performClick()
+        ui.onNodeWithText(userId).assertDoesNotExist()
+        ui.onNodeWithText("Selected (2)").performClick()
+        ui.onNodeWithText("Deselect filtered apps").performClick()
+        ui.onNodeWithText("All").performClick()
+        ui.onNodeWithText(userId).assertIsDisplayed()
+        ui.onNodeWithText(settings).assertDoesNotExist()
+        ui.onNodeWithText("All apps").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("설정")
+        ui.onNodeWithText("Select search results").performClick()
+        ui.onNodeWithText("Done").performClick()
+        ui.runOnIdle { assertEquals(setOf(userId, settings), ui.activity.softEditor.allowedApps) }
+    }
 }

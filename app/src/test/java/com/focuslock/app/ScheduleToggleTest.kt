@@ -17,6 +17,14 @@ import org.robolectric.annotation.Config
 class ScheduleToggleTest {
     @get:org.junit.Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    private fun setupPermissions() {
+        val activity = ui.activity
+        shadowOf(activity.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
+        shadowOf(activity.getSystemService(DevicePolicyManager::class.java)).setActiveAdmin(FocusAdmin.component(activity))
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        activity.refreshHard()
+    }
+
     @Test fun softLockAllowsOnlyEnablingAnExistingSchedule() {
         val store = FocusStore(ui.activity)
         val off = Rule().apply {
@@ -35,14 +43,17 @@ class ScheduleToggleTest {
         ui.onNodeWithText("Repeating lock").assertDoesNotExist()
         ui.runOnIdle {
             val activity = ui.activity
-            shadowOf(activity.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
-            shadowOf(activity.getSystemService(DevicePolicyManager::class.java)).setActiveAdmin(FocusAdmin.component(activity))
-            ShadowAlarmManager.setCanScheduleExactAlarms(true)
-            activity.refreshHard()
+            setupPermissions()
             activity.toggleSchedule(off.copy().apply { to += Rule.MINUTE })
             assertFalse(store.rules().single().enabled)
         }
         ui.onNode(isToggleable()).performClick()
+        ui.onNodeWithText("Enable schedule?").assertIsDisplayed()
+        ui.onNodeWithText("until Soft Lock ends", substring = true).assertIsDisplayed()
+        assertFalse(store.rules().single().enabled)
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNode(isToggleable()).assertIsOff().performClick()
+        ui.onNodeWithText("Enable").performClick()
         ui.runOnIdle {
             val activity = ui.activity
             val on = store.rules().single()
@@ -52,5 +63,33 @@ class ScheduleToggleTest {
             assertTrue(store.rules().single().enabled)
         }
         ui.onNode(isToggleable()).assertIsOn().assertIsNotEnabled()
+    }
+
+    @Test fun immediateActivationShowsFinalUnlockAndRechecksChanges() {
+        val store = FocusStore(ui.activity)
+        val now = System.currentTimeMillis()
+        val off = Rule().apply {
+            enabled = false
+            from = now - 5 * Rule.MINUTE
+            to = now + 30 * Rule.MINUTE
+        }
+        val next = Rule().apply { from = off.to; to = from + 60 * Rule.MINUTE }
+        ui.runOnIdle {
+            store.write(listOf(off, next))
+            setupPermissions()
+            ui.activity.openSchedules()
+        }
+        ui.onNode(isOff()).performClick()
+        ui.onNodeWithText("Lock your phone now?").assertIsDisplayed()
+        fun unlock() = ClockLabels.deadline(next.to, now, ui.activity.use24Hour, "Phone unlocks")
+        ui.onNodeWithText(unlock(), substring = true).assertIsDisplayed()
+        ui.runOnIdle {
+            next.to += 10 * Rule.MINUTE
+            store.put(next)
+        }
+        ui.onNodeWithText("Lock now").performClick()
+        ui.onNodeWithText(unlock(), substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Cancel").performClick()
+        assertFalse(store.rules().single { it.id == off.id }.enabled)
     }
 }

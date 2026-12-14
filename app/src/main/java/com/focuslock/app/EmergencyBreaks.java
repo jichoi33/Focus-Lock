@@ -76,7 +76,7 @@ final class EmergencyBreaks {
         }
         if (changed) edit.apply();
         if (nextReset >= end) nextReset = Long.MAX_VALUE;
-        return new EmergencyBreaks(p.getInt("minutes", 2), p.getInt("limit", 3), used, until, end, nextReset,
+        return new EmergencyBreaks(p.getInt("minutes", 5), p.getInt("limit", 3), used, until, end, nextReset,
                 new FocusStore(c).emergencyAllowed());
     }
 

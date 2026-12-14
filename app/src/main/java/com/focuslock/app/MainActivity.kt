@@ -186,15 +186,32 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    private val packagesChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Intent.ACTION_PACKAGE_REMOVED || !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                appPicker.clear()
+            }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(unlocked, filter, Context.RECEIVER_EXPORTED)
         else registerReceiver(unlocked, filter)
+        val packages = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(packagesChanged, packages, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(packagesChanged, packages)
     }
 
     override fun onStop() {
         unregisterReceiver(unlocked)
+        unregisterReceiver(packagesChanged)
         super.onStop()
     }
 
@@ -826,7 +843,10 @@ class MainActivity : ComponentActivity() {
         applySchedule(draft, review = true)
     }
 
-    private fun applySchedule(request: Rule, review: Boolean = false, lockConfirmed: Boolean = false) {
+    private data class ScheduleReview(val start: Long, val unlock: Long, val immediate: Boolean,
+                                      val restricted: Boolean, val zone: ZoneId)
+
+    private fun applySchedule(request: Rule, review: Boolean = false, approved: ScheduleReview? = null) {
         val saved = hardStore.rules()
         val original = saved.firstOrNull { it.id == request.id }
         // Recheck after setup or confirmation. Only the enabled flag may change.
@@ -850,7 +870,6 @@ class MainActivity : ComponentActivity() {
         }
         val editedWindow = review && original != null && !draft.sameScheduleWindow(original)
         if (editedWindow) draft.skippedThrough = 0
-        val active = Rule.at(listOf(draft), clock.wall, clock.elapsed, clock.boot, ZoneId.systemDefault()).latestActive()
         val continuous = Rule.continuousSchedule(saved, draft)
         if (continuous.isNotEmpty()) {
             dismissScheduleReview()
@@ -863,13 +882,36 @@ class MainActivity : ComponentActivity() {
                 })
             return
         }
-        if (active != null && !lockConfirmed) {
-            hardEditor.scheduleForReview = draft
-            prompt = Prompt("Lock your phone now?", "Saving this schedule will lock your phone immediately.",
-                "Lock now", cancel = ::dismissScheduleReview) {
-                applySchedule(draft, review, lockConfirmed = true)
+        val zone = ZoneId.systemDefault()
+        val windows = Rule.at(listOf(draft), clock.wall, clock.elapsed, clock.boot, zone)
+        val active = windows.latestActive()
+        val enabling = draft.enabled && original?.enabled == false
+        if (active != null || enabling || approved != null) {
+            val occurrence = active ?: windows.nextStart
+            if (occurrence == null) {
+                dismissScheduleReview()
+                return notify("No upcoming start. Check the schedule.")
             }
-            return
+            // Evaluate the proposed schedule together with every adjoining lock.
+            val proposed = saved.filterNot { it.id == draft.id } + draft
+            val unlock = Rule.finalRelease(proposed, occurrence, clock.wall, clock.elapsed, clock.boot, zone)
+            val plan = ScheduleReview(occurrence.start, unlock, active != null, restricted, zone)
+            if (approved != plan) {
+                hardEditor.scheduleForReview = draft
+                val message = buildString {
+                    if (plan.immediate) append("Your phone will lock immediately.")
+                    else append(ClockLabels.deadline(plan.start, clock.wall, use24Hour, "Starts"))
+                    append("\n")
+                    if (unlock == 0L) append("No upcoming phone unlock found.")
+                    else append(ClockLabels.deadline(unlock, clock.wall, use24Hour, "Phone unlocks"))
+                    if (restricted) append("\n\nYou can’t turn this schedule off until Soft Lock ends.")
+                }
+                prompt = Prompt(if (plan.immediate) "Lock your phone now?" else "Enable schedule?",
+                    message, if (plan.immediate) "Lock now" else "Enable", cancel = ::dismissScheduleReview) {
+                    applySchedule(draft, review, approved = plan)
+                }
+                return
+            }
         }
         hardStore.put(draft)
         dismissSchedule()

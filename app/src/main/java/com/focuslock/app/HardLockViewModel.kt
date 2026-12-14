@@ -31,7 +31,8 @@ internal class HardLockViewModel : ViewModel() {
 
     fun beginSchedule(repeating: Boolean) {
         schedule = Rule().apply {
-            from = ZonedDateTime.now().plusHours(1).withSecond(0).withNano(0).toInstant().toEpochMilli()
+            val nextHour = ZonedDateTime.now().plusHours(1).withSecond(0).withNano(0)
+            from = nextHour.plusMinutes((5 - nextHour.minute % 5) % 5L).toInstant().toEpochMilli()
             to = from + (quickDuration.total ?: DEFAULT_HARD_MINUTES) * Rule.MINUTE
             days = if (repeating) 31 else 0
             startMinute = 22 * 60

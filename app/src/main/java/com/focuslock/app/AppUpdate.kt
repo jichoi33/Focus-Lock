@@ -10,7 +10,13 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,7 +47,7 @@ private val versionPattern = UpdateCache.VERSION.toRegex()
 private val cacheLock = Mutex()
 
 // Save only the expected release metadata. Rebuild the path and verify the bytes on every restore.
-private data class Release(val version: String, val size: Long, val digest: String) {
+internal data class Release(val version: String, val size: Long, val digest: String) {
     init {
         require(versionPattern.matches(version) && size in 1L..128L * 1024 * 1024)
         require(digest.matches(Regex("[0-9a-f]{64}")))
@@ -85,17 +91,29 @@ private fun connection(url: String) = (URL(url).openConnection() as HttpsURLConn
     setRequestProperty("User-Agent", "Focus-Lock-Updater")
 }
 
-private fun latestRelease(installed: String): Release? {
+internal data class UpdateInfo(val update: Release?, val notes: String)
+
+private fun latestRelease(installed: String): UpdateInfo {
     val api = connection("https://api.github.com/repos/$repository/releases/latest")
     val json = try {
         JSONObject(api.inputStream.bufferedReader().use { it.readText() })
     } finally {
         api.disconnect()
     }
+    return readUpdate(json, installed)
+}
+
+internal fun readUpdate(json: JSONObject, installed: String): UpdateInfo {
     val tag = json.getString("tag_name")
     val version = tag.removePrefix("v")
     require(tag == "v$version" && versionPattern.matches(version) && versionPattern.matches(installed))
-    if (!newer(version, installed)) return null
+    // Display bounded plain text only. Asset URLs and signatures are checked separately.
+    val body = if (json.isNull("body")) "" else json.optString("body").trim()
+    val notes = body.take(4000).lineSequence().joinToString("\n") {
+        val line = it.trimStart('#', ' ').replace("**", "").replace("`", "")
+        if (line.startsWith("- ")) "• " + line.drop(2) else line
+    } + if (body.length > 4000) "…" else ""
+    if (!newer(version, installed)) return UpdateInfo(null, if (installed == version) notes else "")
     val assets = json.getJSONArray("assets")
     for (i in 0 until assets.length()) {
         val asset = assets.getJSONObject(i)
@@ -105,7 +123,7 @@ private fun latestRelease(installed: String): Release? {
         require(digest.startsWith("sha256:"))
         val release = Release(version, size, digest.removePrefix("sha256:"))
         require(asset.getString("browser_download_url") == release.url)
-        return release
+        return UpdateInfo(release, notes)
     }
     throw IOException("Missing release APK")
 }
@@ -187,6 +205,8 @@ internal fun UpdateDialog(activity: MainActivity, close: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     var fetchApk by rememberSaveable { mutableStateOf(false) }
     var release by rememberSaveable(stateSaver = releaseSaver) { mutableStateOf<Release?>(null) }
+    var installed by remember { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
     var ready by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
     var status by remember { mutableStateOf("Checking for updates…") }
@@ -196,13 +216,18 @@ internal fun UpdateDialog(activity: MainActivity, close: () -> Unit) {
         retry = false
         ready = false
         try {
-            val installed = withContext(Dispatchers.IO) { installedVersion(app) }
+            installed = withContext(Dispatchers.IO) { installedVersion(app) }
             val restored = release?.takeIf { newer(it.version, installed) }
             if (restored == null) {
                 release = null
                 fetchApk = false
             }
-            val update = restored ?: withContext(Dispatchers.IO) { latestRelease(installed) }
+            val update = restored ?: run {
+                notes = ""
+                val info = withContext(Dispatchers.IO) { latestRelease(installed) }
+                notes = info.notes
+                info.update
+            }
             release = update
             if (update == null) {
                 status = "Focus Lock is up to date."
@@ -258,8 +283,8 @@ internal fun UpdateDialog(activity: MainActivity, close: () -> Unit) {
     }
 
     FocusDialog("App updates", close) {
-        Text(status)
         val update = release
+        UpdateSummary(installed, update?.version, status, notes)
         if (!busy) when {
             retry -> PrimaryButton("Try again", { attempt++ })
             ready && update != null -> {
@@ -274,6 +299,21 @@ internal fun UpdateDialog(activity: MainActivity, close: () -> Unit) {
                 })
             }
             update != null -> PrimaryButton("Download", { fetchApk = true; attempt++ })
+        }
+    }
+}
+
+@Composable
+internal fun ColumnScope.UpdateSummary(installed: String, available: String?, status: String, notes: String) {
+    Column(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = dialogBodyHeight())
+        .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (installed.isNotBlank()) Caption("Installed version  $installed")
+        Text(status, style = MaterialTheme.typography.bodyLarge)
+        if (notes.isNotBlank()) {
+            InsetDivider()
+            Text("What’s new in ${available ?: installed}", style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary)
+            Text(notes, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

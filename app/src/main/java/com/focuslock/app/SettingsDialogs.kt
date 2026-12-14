@@ -102,8 +102,7 @@ internal fun BreaksDialog(activity: MainActivity, state: FocusSnapshot, close: (
                 if (enabled) {
                     WheelLabels("Minutes per break", "Breaks per day")
                     WheelRow(Modifier.widthIn(max = 320.dp)) { height ->
-                        NumberWheel("Minutes per break", minutes, 1..60, height,
-                            Modifier.weight(1f), Int::toString) { minutes = it }
+                        MinuteWheel("Minutes per break", minutes, 5..60, height, Modifier.weight(1f)) { minutes = it }
                         NumberWheel("Breaks per day", uses, 1..20, height,
                             Modifier.weight(1f), Int::toString) { uses = it }
                     }
