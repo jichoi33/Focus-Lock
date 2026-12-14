@@ -294,7 +294,7 @@ internal fun ScheduleList(activity: MainActivity, state: FocusSnapshot, close: (
                     InsetDivider()
                     ActionRow("Repeating lock", icon = "Repeat") { activity.startScheduleDraft(true) }
                 }
-            } else Caption("Editing available after Soft Lock ends.")
+            } else Caption("You can turn schedules on during Soft Lock. Turning them off or editing them must wait until it ends.")
             if (scheduled.isEmpty()) {
                 if (!changesAllowed) Caption("No schedules")
                 return@Column
@@ -356,7 +356,7 @@ private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean, en
             active -> Text(if (enforced) "Active" else "Not running",
                 color = if (enforced) colors.primary else colors.error, style = MaterialTheme.typography.labelMedium)
             ended -> TextButton(onClick = onDelete, enabled = changesAllowed) { Text("Delete") }
-            else -> Switch(rule.enabled, { onToggle() }, enabled = changesAllowed,
+            else -> Switch(rule.enabled, { onToggle() }, enabled = changesAllowed || !rule.enabled,
                 modifier = Modifier.semantics { contentDescription = activity.scheduleDescription(rule) })
         }
     }

@@ -99,7 +99,7 @@ internal class SoftLockViewModel : ViewModel() {
         }
         val notices = buildList {
             if (starting) {
-                if (hard != null) add("Schedules can’t be edited during Soft Lock.")
+                if (hard != null) add("You can turn schedules on during Soft Lock, but can’t turn them off or edit them.")
                 val breaks = EmergencyBreaks.current(context)
                 if (!breaks.enabled) add("Emergency breaks are off.")
                 else if (breaks.remaining() == 0) add("No breaks left until midnight.")

@@ -67,7 +67,7 @@ Open **Hard Lock → Schedules** and choose **One-time lock** or **Repeating loc
 
 ### Scheduled locks
 
-Soft Lock makes Hard Lock schedules read-only, including during emergency breaks. Before you start or extend Soft Lock, check its end time and any upcoming Hard Lock. If a Hard Lock will still be in effect when Soft Lock ends, **Phone unlocks** shows the later release, including any back-to-back schedules.
+During Soft Lock, including emergency breaks, you can turn on existing Hard Lock schedules. You cannot turn them off, edit them, delete them or create new ones until Soft Lock ends. Before you start or extend Soft Lock, check its end time and any upcoming Hard Lock. If a Hard Lock will still be in effect when Soft Lock ends, **Phone unlocks** shows the later release, including any back-to-back schedules.
 
 Tap an inactive schedule to edit it, or use its switch to turn it on or off. If a lock is due but not running, open **Schedules** to restore the required access. The five-minute reminder shows the final unlock time for consecutive schedules. Android power-saving settings can delay it.
 

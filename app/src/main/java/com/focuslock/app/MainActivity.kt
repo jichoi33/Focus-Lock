@@ -763,9 +763,12 @@ class MainActivity : ComponentActivity() {
         } else notify("Choose 1–60 minutes and 1–20 breaks before starting a lock.")
     }
 
+    private fun softLockActive() =
+        SoftBlocker.activeTest() != null || softStore.read().active(SystemClock.elapsedRealtime())
+
     private fun requireScheduleChanges(): Boolean {
-        if (SoftBlocker.activeTest() == null && !softStore.read().active(SystemClock.elapsedRealtime())) return true
-        notify("Schedules can be changed after Soft Lock ends.")
+        if (!softLockActive()) return true
+        notify("During Soft Lock you can only turn on existing schedules.")
         return false
     }
 
@@ -823,10 +826,18 @@ class MainActivity : ComponentActivity() {
         applySchedule(draft, review = true)
     }
 
-    private fun applySchedule(draft: Rule, review: Boolean = false, lockConfirmed: Boolean = false) {
-        if (!requireScheduleChanges()) {
-            dismissScheduleReview()
-            return
+    private fun applySchedule(request: Rule, review: Boolean = false, lockConfirmed: Boolean = false) {
+        val saved = hardStore.rules()
+        val original = saved.firstOrNull { it.id == request.id }
+        // Recheck after setup or confirmation. Only the enabled flag may change.
+        val restricted = softLockActive()
+        val draft = if (!restricted) request else {
+            if (original == null || original.quick() || original.enabled || !request.enabled ||
+                !original.sameScheduleWindow(request) || original.name != request.name) {
+                dismissScheduleReview()
+                return notify("During Soft Lock you can only turn on existing schedules.")
+            }
+            original.copy().apply { enabled = true }
         }
         val clock = SessionClock(this)
         if (!draft.repeats() && draft.to <= clock.wall) {
@@ -837,8 +848,6 @@ class MainActivity : ComponentActivity() {
             hardEditor.scheduleForReview = draft
             return
         }
-        val saved = hardStore.rules()
-        val original = saved.firstOrNull { it.id == draft.id }
         val editedWindow = review && original != null && !draft.sameScheduleWindow(original)
         if (editedWindow) draft.skippedThrough = 0
         val active = Rule.at(listOf(draft), clock.wall, clock.elapsed, clock.boot, ZoneId.systemDefault()).latestActive()
@@ -849,7 +858,9 @@ class MainActivity : ComponentActivity() {
                 "${repeatingDaysLabel(it.days)}  ${timeLabel(it.startMinute)} – ${timeLabel(it.repeatEndMinute())}"
             }
             prompt = Prompt("No unlock time", "These times cover the entire week. Leave a gap before saving.\n\n$ranges",
-                "Edit", confirm = { if (hardEditor.schedule == null && requireScheduleChanges()) hardEditor.schedule = draft })
+                if (restricted) "OK" else "Edit", confirm = {
+                    if (!restricted && hardEditor.schedule == null && requireScheduleChanges()) hardEditor.schedule = draft
+                })
             return
         }
         if (active != null && !lockConfirmed) {
