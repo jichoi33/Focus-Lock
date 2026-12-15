@@ -2,11 +2,14 @@ package com.focuslock.app
 
 import android.app.AutomaticZenRule
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings
 import android.service.notification.Condition
 import android.service.notification.ZenDeviceEffects
 import android.util.Log
@@ -25,6 +28,19 @@ internal object SoftGrayscale {
 
     fun hasAccess(context: Context) = Build.VERSION.SDK_INT >= 35 && safely {
         context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
+    }
+
+    fun openAccessSettings(packageName: String, launch: (Intent) -> Unit) {
+        // Some Settings apps omit the per-app page or restrict it to system callers.
+        val details = Intent("android.settings.NOTIFICATION_POLICY_ACCESS_DETAIL_SETTINGS",
+            Uri.fromParts("package", packageName, null))
+        try {
+            launch(details)
+        } catch (_: ActivityNotFoundException) {
+            launch(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+        } catch (_: SecurityException) {
+            launch(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+        }
     }
 
     fun configure(context: Context, enabled: Boolean): Boolean {

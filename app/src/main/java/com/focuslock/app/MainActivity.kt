@@ -608,7 +608,7 @@ class MainActivity : ComponentActivity() {
                 finishGrayscaleSetup(action, true)
             } else {
                 try {
-                    startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                    SoftGrayscale.openAccessSettings(packageName, ::startActivity)
                     setupAction = action
                     setupPermission = SetupPermission.Grayscale
                 } catch (_: ActivityNotFoundException) {

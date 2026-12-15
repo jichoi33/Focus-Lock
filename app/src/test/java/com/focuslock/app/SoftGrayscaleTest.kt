@@ -2,8 +2,10 @@ package com.focuslock.app
 
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Looper
+import android.provider.Settings
 import android.service.notification.Condition
 import android.service.notification.ZenDeviceEffects
 import org.junit.Assert.*
@@ -50,6 +52,27 @@ class SoftGrayscaleTest {
     private fun assertActive(active: Boolean) {
         assertEquals(if (active) Condition.STATE_TRUE else Condition.STATE_FALSE,
             ModeNotifications.last?.state)
+    }
+
+    @Test fun opensAccessForTheInstalledPackageDirectly() {
+        val launches = mutableListOf<Intent>()
+        SoftGrayscale.openAccessSettings(app.packageName) { launches.add(it) }
+        val details = launches.single()
+        assertEquals("android.settings.NOTIFICATION_POLICY_ACCESS_DETAIL_SETTINGS", details.action)
+        assertEquals("package:${app.packageName}", details.dataString)
+    }
+
+    @Test fun opensTheAccessListWhenTheAppPageIsMissingOrRestricted() {
+        for (failure in listOf(ActivityNotFoundException(), SecurityException())) {
+            val attempts = mutableListOf<Intent>()
+            SoftGrayscale.openAccessSettings(app.packageName) {
+                attempts.add(it)
+                if (attempts.size == 1) throw failure
+            }
+            assertEquals(2, attempts.size)
+            assertEquals(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, attempts.last().action)
+            assertNull(attempts.last().data)
+        }
     }
 
     @Test fun permissionAndOptInAreIndependent() {
