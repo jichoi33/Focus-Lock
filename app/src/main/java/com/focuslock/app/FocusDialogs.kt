@@ -202,7 +202,7 @@ internal fun WorkspaceDialogs(activity: MainActivity, state: FocusSnapshot) {
                 }
             },
             confirmButton = { TextButton(onClick = { dismiss(); prompt.confirm() }) { Text(prompt.action) } },
-            dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = cancel) { Text(prompt.cancelLabel) } },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = FocusDesign.sheet
         )

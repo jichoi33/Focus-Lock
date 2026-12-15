@@ -54,6 +54,7 @@ internal data class Prompt(
     val title: String, val text: String, val action: String,
     val timing: SoftTiming? = null,
     val cancel: () -> Unit = {},
+    val cancelLabel: String = "Cancel",
     val confirm: () -> Unit
 )
 

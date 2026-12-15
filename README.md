@@ -41,6 +41,8 @@
 2. Choose a mode. For **Soft Lock**, set your Blocklist or Allowlist and enable the Focus Lock accessibility service. For **Hard Lock**, set a PIN, pattern or password and grant device admin access. Schedules also need **Alarms & reminders**.
 3. Try **Settings → 1-minute test** before a long session. Tap **Edit time** to set the duration, then review the end time before starting.
 
+**Grayscale** is optional on supported Android 15+ phones. In **Settings → Soft Lock grayscale**, grant Do Not Disturb access once. The entire screen turns black and white during Soft Lock, including breaks. Focus Lock leaves calls, notifications and other modes alone.
+
 **During Soft Lock**, you can enable existing Hard Lock schedules. You cannot disable, change, delete or create schedules until Soft Lock ends, even during a break.
 
 **To update**, open **Settings → Check for updates** to see the installed version and release notes. You can also install the latest signed APK over your existing app.

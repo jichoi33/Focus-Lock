@@ -5,6 +5,7 @@
 
 package com.focuslock.app
 
+import android.os.Build
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +40,10 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
             SettingsGroup {
                 ActionRow("Emergency breaks", icon = "Clock", value = if (b.enabled) "${b.limit} per day" else "Off") {
                     activity.sheet = Sheet.Breaks
+                }
+                if (Build.VERSION.SDK_INT >= 35) {
+                    SettingsDivider()
+                    SwitchRow("Soft Lock grayscale", activity.grayscale, activity::toggleGrayscale, icon = "Contrast")
                 }
                 SettingsDivider()
                 ActionRow("Schedule reminders", icon = "Calendar", onClick = activity::openScheduleReminderSettings)

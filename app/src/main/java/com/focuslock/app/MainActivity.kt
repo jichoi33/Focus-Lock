@@ -49,12 +49,13 @@ class MainActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var softConnectionDeadline = 0L
     private val updateBoundary = Runnable {
+        if (grayscale) grayscale = SoftGrayscale.sync(this)
         update()
         if (setupPermission == SetupPermission.Accessibility) resumeSetup()
     }
     private val blockingChanged = Runnable {
         update()
-        if (SoftBlocker.isConnected()) resumeSetup()
+        if (setupPermission == SetupPermission.Accessibility && SoftBlocker.isConnected()) resumeSetup()
     }
     private val hardChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> update() }
     private val softChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -62,6 +63,9 @@ class MainActivity : ComponentActivity() {
     }
 
     internal var autoCelebration by mutableStateOf(false)
+        private set
+
+    internal var grayscale by mutableStateOf(false)
         private set
 
     internal var use24Hour by mutableStateOf(false)
@@ -84,8 +88,8 @@ class MainActivity : ComponentActivity() {
     internal var navigationRequest by mutableStateOf(0L)
         private set
     internal var mode by mutableStateOf(FocusMode.Soft)
-    private enum class SetupAction { Hard, HardTest, Soft, SoftTest, Schedule }
-    private enum class SetupPermission { ScreenLock, Admin, Alarms, Accessibility }
+    private enum class SetupAction { Hard, HardTest, Soft, SoftTest, Schedule, Grayscale }
+    private enum class SetupPermission { ScreenLock, Admin, Alarms, Accessibility, Grayscale }
 
     private var setupAction: SetupAction? = null
     private var setupPermission: SetupPermission? = null
@@ -121,6 +125,9 @@ class MainActivity : ComponentActivity() {
         hardEditor.restore(savedInstanceState)
         softEditor.restore(savedInstanceState, softStore)
         sheet = Sheet.restore(savedInstanceState?.getString("rule_editor"))
+        if (savedInstanceState == null && intent.action == NotificationManager.ACTION_AUTOMATIC_ZEN_RULE) {
+            sheet = Sheet.Settings
+        }
         setupAction = savedInstanceState?.getString("setup_action")?.let(SetupAction::valueOf)
         setupPermission = savedInstanceState?.getString("setup_permission")?.let(SetupPermission::valueOf)
         styleSystemBars(resources.configuration)
@@ -146,6 +153,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (sheet == Sheet.Preview) sheet = null
+        if (intent.action == NotificationManager.ACTION_AUTOMATIC_ZEN_RULE) sheet = Sheet.Settings
         intent.lockMode()?.let {
             mode = it
             navigationRequest++
@@ -218,6 +226,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         appPicker.clear()
+        grayscale = SoftGrayscale.sync(this)
         hardStore.observe(hardChanged)
         softStore.observe(softChanged)
         completionStore.observe(completionChanged)
@@ -428,6 +437,12 @@ class MainActivity : ComponentActivity() {
         val action = setupAction ?: return
         val current = snapshot ?: return
         val granted = when (setupPermission) {
+            SetupPermission.Grayscale -> {
+                setupPermission = null
+                setupAction = null
+                finishGrayscaleSetup(action, SoftGrayscale.hasAccess(this))
+                return
+            }
             SetupPermission.ScreenLock -> current.secure
             SetupPermission.Admin -> current.admin
             SetupPermission.Alarms -> current.alarms
@@ -446,6 +461,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         when (action) {
+            SetupAction.Grayscale -> Unit
             SetupAction.Hard, SetupAction.HardTest -> startHard(action == SetupAction.HardTest)
             SetupAction.Soft, SetupAction.SoftTest -> startSoft(action == SetupAction.SoftTest)
             SetupAction.Schedule -> hardEditor.scheduleForReview?.let { applySchedule(it, review = true) }
@@ -572,6 +588,46 @@ class MainActivity : ComponentActivity() {
         return softEditor.timing(this, hardStore.rules(), use24Hour, clock, clock.wall, clock.wall + minutes * Rule.MINUTE, starting = true)
     }
 
+    internal fun toggleGrayscale(enable: Boolean) {
+        if (enable) offerGrayscale(SetupAction.Grayscale)
+        else finishGrayscaleSetup(SetupAction.Grayscale, false)
+    }
+
+    private fun offerGrayscale(action: SetupAction) {
+        val granted = SoftGrayscale.hasAccess(this)
+        val starting = action != SetupAction.Grayscale
+        val instructions = if (granted) "" else
+            "\n\nAndroid requires Do Not Disturb access. Allow Focus Lock, then come back."
+        prompt = Prompt("Grayscale during Soft Lock?",
+            "Turn the whole screen black and white until the timer ends, including breaks. " +
+                "Calls and notifications stay unchanged.$instructions",
+            if (granted) "Enable" else "Open settings",
+            cancelLabel = if (starting) "Keep color" else "Cancel",
+            cancel = { if (starting) finishGrayscaleSetup(action, false) }) {
+            if (granted) {
+                finishGrayscaleSetup(action, true)
+            } else {
+                try {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                    setupAction = action
+                    setupPermission = SetupPermission.Grayscale
+                } catch (_: ActivityNotFoundException) {
+                    notify("Do Not Disturb access settings are unavailable.")
+                    finishGrayscaleSetup(action, false)
+                } catch (_: SecurityException) {
+                    notify("Android blocked access to Do Not Disturb settings.")
+                    finishGrayscaleSetup(action, false)
+                }
+            }
+        }
+    }
+
+    private fun finishGrayscaleSetup(action: SetupAction, enable: Boolean) {
+        grayscale = SoftGrayscale.configure(this, enable)
+        if (enable && !grayscale) notify("Grayscale is unavailable. Check your phone’s mode settings.")
+        if (action != SetupAction.Grayscale) startSoft(test = action == SetupAction.SoftTest)
+    }
+
     internal fun startSoft(test: Boolean = false) {
         val minutes = if (test) 1 else softEditor.softDuration.total ?: return invalidDuration()
         val usingAllowlist = softEditor.allowlist
@@ -600,17 +656,22 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (!requireSoftConnection(test)) return
+        if (SoftGrayscale.shouldOffer(this)) {
+            offerGrayscale(if (test) SetupAction.SoftTest else SetupAction.Soft)
+            return
+        }
         val usingAllowlist = softEditor.allowlist
         val sites = if (usingAllowlist) emptySet() else softEditor.blockedSites
         val tabs = softEditor.allowBrowserTabs
         val strict = softEditor.strictSites
         val timing = if (test) null else startTiming(minutes)
         val summary = when {
+            test && grayscale -> "This test uses grayscale. You can end it early."
             test -> "You can end the test early."
-            usingAllowlist && !hasApps -> "Essential apps only."
+            usingAllowlist && !hasApps -> "Essential apps only"
             usingAllowlist -> "Allowlist"
             else -> "Blocklist"
-        }
+        } + if (grayscale && !test) " · Grayscale" else ""
         prompt = Prompt(if (test) "Start 1-minute test?" else "Start Soft Lock?", summary,
             if (test) "Start test" else "Start", timing = timing,
             cancel = { softEditor.pendingSoftTest = false }) {

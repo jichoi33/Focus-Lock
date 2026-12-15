@@ -1,0 +1,139 @@
+package com.focuslock.app
+
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Intent
+import android.os.Looper
+import android.service.notification.Condition
+import android.service.notification.ZenDeviceEffects
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowNotificationManager
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
+
+// Robolectric stores and parcels rules but does not implement condition changes.
+@Implements(NotificationManager::class)
+class ModeNotifications : ShadowNotificationManager() {
+    companion object {
+        var last: Condition? = null
+    }
+
+    @Implementation
+    fun setAutomaticZenRuleState(id: String, condition: Condition) {
+        assertEquals(getAutomaticZenRule(id)!!.conditionId, condition.id)
+        last = condition
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], shadows = [ModeNotifications::class])
+class SoftGrayscaleTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private val manager = app.getSystemService(NotificationManager::class.java)
+    private val store = SoftStore(app)
+
+    private fun enable() {
+        shadowOf(manager).setNotificationPolicyAccessGranted(true)
+        assertTrue(SoftGrayscale.configure(app, true))
+        assertFalse(SoftGrayscale.shouldOffer(app))
+    }
+
+    private fun assertActive(active: Boolean) {
+        assertEquals(if (active) Condition.STATE_TRUE else Condition.STATE_FALSE,
+            ModeNotifications.last?.state)
+    }
+
+    @Test fun permissionAndOptInAreIndependent() {
+        assertTrue(SoftGrayscale.shouldOffer(app))
+        assertFalse(SoftGrayscale.hasAccess(app))
+        assertFalse(SoftGrayscale.configure(app, false))
+        assertFalse(SoftGrayscale.shouldOffer(app))
+        shadowOf(manager).setNotificationPolicyAccessGranted(true)
+        assertFalse(SoftGrayscale.sync(app))
+        assertTrue(manager.automaticZenRules.isEmpty())
+    }
+
+    @Test fun onlyChangesGrayscaleAndRespectsSystemRemoval() {
+        enable()
+        assertActive(false)
+        val (id, rule) = manager.automaticZenRules.entries.single()
+        assertEquals(NotificationManager.INTERRUPTION_FILTER_ALL, rule.interruptionFilter)
+        assertEquals(ZenDeviceEffects.Builder().setShouldDisplayGrayscale(true).build(), rule.deviceEffects)
+        assertEquals(app.packageName, rule.conditionId.authority)
+        assertTrue(app.packageManager.getActivityInfo(rule.configurationActivity!!, 0).enabled)
+        assertTrue(manager.removeAutomaticZenRule(id))
+        assertFalse(SoftGrayscale.sync(app))
+        assertTrue(manager.automaticZenRules.isEmpty())
+    }
+
+    @Test fun neverActivatesAModeWithChangedNotificationFilters() {
+        enable()
+        val (id, rule) = manager.automaticZenRules.entries.single()
+        rule.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE
+        assertTrue(manager.updateAutomaticZenRule(id, rule))
+        store.start(5 * Rule.MINUTE, emptySet(), emptySet(), false, true, false)
+        assertFalse(SoftGrayscale.sync(app))
+        assertActive(false)
+        assertEquals(NotificationManager.INTERRUPTION_FILTER_NONE,
+            manager.getAutomaticZenRule(id)!!.interruptionFilter)
+    }
+
+    @Test fun extensionAndBreakKeepTheModeUntilTheNewDeadlineEvenAfterDisconnect() {
+        enable()
+        assertTrue(EmergencyBreaks.configure(app, true, 1, 1))
+        val service = Robolectric.buildService(SoftBlocker::class.java).create()
+        try {
+            service.get().onServiceConnected()
+            store.start(5 * Rule.MINUTE, setOf("example.chat"), emptySet(), false, false, false)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertActive(true)
+            val id = store.sessionId()
+            assertTrue(EmergencyBreaks.begin(app, id))
+            assertActive(true)
+            val end = store.read().timer.elapsedEnd
+            assertTrue(store.extend(SoftExtension.ONE_HOUR, id, end))
+            shadowOf(Looper.getMainLooper()).idle()
+            val deadline = store.read().timer.elapsedEnd
+            assertTrue(shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.any {
+                it.triggerAtMs == deadline && it.getType() == AlarmManager.ELAPSED_REALTIME_WAKEUP
+            })
+        } finally {
+            service.destroy()
+        }
+        assertActive(true)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        AlarmReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertActive(true)
+        ShadowSystemClock.advanceBy(Duration.ofHours(1))
+        AlarmReceiver().onReceive(app, Intent("com.focuslock.app.BOUNDARY"))
+        assertActive(false)
+    }
+
+    @Test fun testCanEndEarlyAndTurningOffRestoresColorImmediately() {
+        enable()
+        val service = Robolectric.buildService(SoftBlocker::class.java).create()
+        try {
+            service.get().onServiceConnected()
+            assertTrue(SoftBlocker.startTest(emptySet(), emptySet(), false, true, false))
+            assertActive(true)
+            assertFalse(SoftGrayscale.configure(app, false))
+            assertActive(false)
+            enable()
+            assertEquals(1, manager.automaticZenRules.size)
+            assertActive(true)
+            SoftBlocker.endTest()
+            assertActive(false)
+        } finally {
+            service.destroy()
+        }
+    }
+}

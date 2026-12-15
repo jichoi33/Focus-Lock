@@ -488,11 +488,14 @@ internal fun ActionRow(title: String, description: String? = null, value: String
 }
 
 @Composable
-internal fun SwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit, enabled: Boolean = true) {
+internal fun SwitchRow(title: String, checked: Boolean, onChecked: (Boolean) -> Unit,
+                       enabled: Boolean = true, icon: String? = null) {
     Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch,
         onValueChange = onChecked).heightIn(min = FocusDesign.actionHeight).padding(horizontal = 16.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        if (icon != null) Symbol(icon, tint = MaterialTheme.colorScheme.primary)
+        Text(title, Modifier.weight(1f), style = if (icon == null) MaterialTheme.typography.bodyMedium
+            else MaterialTheme.typography.bodyLarge)
         Switch(checked, onCheckedChange = null, enabled = enabled)
     }
 }

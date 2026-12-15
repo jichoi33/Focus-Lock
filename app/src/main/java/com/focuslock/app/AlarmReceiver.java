@@ -32,6 +32,10 @@ public final class AlarmReceiver extends BroadcastReceiver {
         scheduleOne(context, 73, AlarmManager.ELAPSED_REALTIME_WAKEUP, elapsedEnd);
     }
 
+    static void scheduleGrayscaleExpiry(Context context, long elapsedEnd) {
+        scheduleOne(context, 74, AlarmManager.ELAPSED_REALTIME_WAKEUP, elapsedEnd);
+    }
+
     static void cancel(Context context) {
         AlarmManager manager = context.getSystemService(AlarmManager.class);
         manager.cancel(alarm(context, WALL_CODE));
@@ -94,6 +98,7 @@ public final class AlarmReceiver extends BroadcastReceiver {
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(intent.getAction())) {
             SoftBlocker.refreshDeadlineNotice();
         }
+        SoftGrayscale.sync(context);
         SessionClock clock = new SessionClock(context);
         Rule.State state = store.state(clock);
         if (ScheduleReminders.ACTION.equals(intent.getAction())) {

@@ -119,6 +119,7 @@ private enum class GlyphPath(val path: String) {
     Calendar("M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M7 3v4 M17 3v4 M3 11h18"),
     Repeat("M4 11V9a3 3 0 0 1 3-3h13l-3-3 M20 6l-3 3 M20 13v2a3 3 0 0 1-3 3H4l3 3 M4 18l3-3"),
     Check("m5 12 4 4L19 6"),
+    Contrast("M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0 M12 2v20 M15 3v18 M18 5v14"),
     Clock("M12 7v5l3 2 M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0"),
     Chart("M4 20h16 M7 16v-4 M12 16V5 M17 16V8"),
     Search("M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6"),
