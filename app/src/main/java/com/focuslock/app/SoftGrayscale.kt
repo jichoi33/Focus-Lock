@@ -1,6 +1,8 @@
 package com.focuslock.app
 
 import android.app.AutomaticZenRule
+import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -8,10 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
-import android.widget.Toast
 import android.provider.Settings
 import android.service.notification.Condition
 import android.service.notification.ZenDeviceEffects
@@ -55,58 +54,60 @@ internal object SoftGrayscale {
     @JvmStatic
     fun sync(context: Context): Boolean = sync(context, setup = false)
 
-    private enum class Change { Sync, Start, PauseEffect }
+    private enum class Change { Sync, Start }
 
     fun started(context: Context) {
         if (Build.VERSION.SDK_INT < 35 || !preferences(context).getBoolean(ENABLED, false)) return
         sync(context, setup = false, change = Change.Start)
-        checkActivation(context.applicationContext, retry = true, manual = false)
     }
 
-    fun reapply(context: Context) {
-        if (Build.VERSION.SDK_INT < 35) return
-        val app = context.applicationContext
-        // Let Android process the inactive state before requesting a fresh display change.
-        sync(app, setup = false, change = Change.PauseEffect)
-        Handler(Looper.getMainLooper()).postDelayed({
-            // Re-read the timer and preference in case the test ended or the switch changed.
-            sync(app, setup = false, change = Change.Start)
-            checkActivation(app, retry = false, manual = true)
-        }, 500)
-    }
-
-    @RequiresApi(35)
-    private fun checkActivation(context: Context, retry: Boolean, manual: Boolean) {
-        Handler(Looper.getMainLooper()).postDelayed({
-            val prefs = preferences(context)
-            if (!prefs.getBoolean(ENABLED, false)) return@postDelayed
-            val session = SoftBlocker.activeTest() ?: SoftStore(context).read()
-            if (!session.active(SystemClock.elapsedRealtime())) return@postDelayed
-            val active = safely {
-                val id = prefs.getString(RULE, null) ?: return@safely false
-                context.getSystemService(NotificationManager::class.java)
-                    .getAutomaticZenRuleState(id) == Condition.STATE_TRUE
-            }
-            if (!active && retry) {
-                sync(context)
-                checkActivation(context, retry = false, manual = false)
-            } else if (!active || manual) {
-                val message = if (active) "Android reports the mode is on. If colors remain, your phone may not support this effect."
-                    else "Android did not activate grayscale. Soft Lock is still running."
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-            }
-        }, 800)
+    // One UI can report an active rule without applying its display effect. Separate
+    // notification texts let Modes and Routines drive Samsung's own grayscale switch.
+    private const val CHANNEL = "grayscale_routines"
+    private const val SENT_START = "routine_started"
+    private fun signalRoutine(context: Context, active: Boolean) {
+        if (!Build.MANUFACTURER.equals("samsung", ignoreCase = true)) return
+        val prefs = preferences(context)
+        if (prefs.getBoolean(SENT_START, false) == active) return
+        safely {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (!manager.areNotificationsEnabled()) return@safely false
+            val channel = NotificationChannel(CHANNEL, "Grayscale routines", NotificationManager.IMPORTANCE_LOW)
+            channel.setSound(null, null)
+            channel.enableVibration(false)
+            channel.setShowBadge(false)
+            manager.createNotificationChannel(channel)
+            if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE)
+                return@safely false
+            val notice = Notification.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Soft Lock")
+                .setContentText(if (active) "Grayscale start" else "Grayscale stop")
+                .setContentIntent(LockNotifications.openApp(context, true))
+                .setTimeoutAfter(10_000)
+                .setAutoCancel(true)
+                .build()
+            manager.cancel(if (active) 90 else 89)
+            manager.notify(if (active) 89 else 90, notice)
+            prefs.edit().putBoolean(SENT_START, active).apply()
+            true
+        }
     }
 
     private fun sync(context: Context, setup: Boolean, change: Change = Change.Sync): Boolean {
         if (Build.VERSION.SDK_INT < 35) return false
         val prefs = preferences(context)
         val enabled = prefs.getBoolean(ENABLED, false)
-        if (!enabled && !prefs.contains(RULE)) return false
+        if (!enabled && !prefs.contains(RULE) && !prefs.getBoolean(SENT_START, false)) return false
+        val session = SoftBlocker.activeTest() ?: SoftStore(context).read()
+        val active = enabled && session.active(SystemClock.elapsedRealtime())
+        if (!active) signalRoutine(context, false)
         return safely {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (!manager.isNotificationPolicyAccessGranted) return@safely false
-            Api35.apply(context, manager, enabled, setup, change)
+            val ready = Api35.apply(context, manager, enabled, setup, change, session)
+            if (active) signalRoutine(context, ready)
+            ready
         }
     }
 
@@ -123,7 +124,8 @@ internal object SoftGrayscale {
 
     @RequiresApi(35)
     private object Api35 {
-        fun apply(context: Context, manager: NotificationManager, enabled: Boolean, setup: Boolean, change: Change): Boolean {
+        fun apply(context: Context, manager: NotificationManager, enabled: Boolean,
+                  setup: Boolean, change: Change, session: SoftStore.Session): Boolean {
             val prefs = preferences(context)
             val uri = Uri.Builder().scheme(Condition.SCHEME).authority(context.packageName)
                 .appendPath("soft-lock-grayscale").build()
@@ -139,13 +141,12 @@ internal object SoftGrayscale {
             if (saved.conditionId != uri || saved.configurationActivity != component) return false
             val ready = enabled && saved.isEnabled && saved.deviceEffects == effects &&
                 saved.interruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
-            val session = SoftBlocker.activeTest() ?: SoftStore(context).read()
             val active = ready && session.active(SystemClock.elapsedRealtime())
 
             // Provide a backup deadline even if the accessibility service disconnects.
             if (active) AlarmReceiver.scheduleGrayscaleExpiry(context, session.timer.elapsedEnd)
-            val state = if (active && change != Change.PauseEffect) Condition.STATE_TRUE else Condition.STATE_FALSE
-            // Only explicit starts and retries should clear an old system snooze.
+            val state = if (active) Condition.STATE_TRUE else Condition.STATE_FALSE
+            // Only explicit starts should clear an old system snooze.
             val source = if (active && (change != Change.Sync || setup)) Condition.SOURCE_USER_ACTION
                 else Condition.SOURCE_SCHEDULE
             manager.setAutomaticZenRuleState(id, Condition(uri, "Soft Lock", state, source))

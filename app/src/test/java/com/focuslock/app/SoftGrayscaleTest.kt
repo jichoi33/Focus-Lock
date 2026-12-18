@@ -1,6 +1,7 @@
 package com.focuslock.app
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -18,6 +19,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowNotificationManager
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
@@ -28,10 +30,6 @@ class ModeNotifications : ShadowNotificationManager() {
     companion object {
         var last: Condition? = null
     }
-
-    @Implementation
-    fun getAutomaticZenRuleState(id: String): Int =
-        last?.takeIf { it.id == getAutomaticZenRule(id)?.conditionId }?.state ?: Condition.STATE_FALSE
 
     @Implementation
     fun setAutomaticZenRuleState(id: String, condition: Condition) {
@@ -79,24 +77,48 @@ class SoftGrayscaleTest {
         }
     }
 
-    @Test fun userStartRetriesAnIgnoredRequestAndReapplyDoesNotOutliveTimer() {
+    @Test fun galaxySignalsOnlyTransitionsAndStopsAtExpiry() {
+        ShadowBuild.setManufacturer("samsung")
+        fun signal() = manager.activeNotifications.singleOrNull {
+            it.notification.channelId == "grayscale_routines"
+        }?.notification?.extras?.getString(Notification.EXTRA_TEXT)
         enable()
+        assertNull(signal())
         store.start(5 * Rule.MINUTE, emptySet(), emptySet(), false, true, false)
         SoftGrayscale.started(app)
         assertEquals(Condition.SOURCE_USER_ACTION, ModeNotifications.last!!.source)
-        ModeNotifications.last = null
-        val main = shadowOf(Looper.getMainLooper())
-        main.idleFor(Duration.ofSeconds(2))
-        assertActive(true)
-        assertEquals(Condition.SOURCE_SCHEDULE, ModeNotifications.last!!.source)
-        SoftGrayscale.reapply(app)
-        assertActive(false)
-        main.idleFor(Duration.ofSeconds(2))
-        assertActive(true)
-        ShadowSystemClock.advanceBy(Duration.ofMillis(5 * Rule.MINUTE - 4200))
-        SoftGrayscale.reapply(app)
-        main.idleFor(Duration.ofSeconds(1))
-        assertActive(false)
+        assertEquals("Grayscale start", signal())
+        manager.cancelAll()
+        SoftGrayscale.sync(app)
+        assertNull(signal())
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        SoftGrayscale.sync(app)
+        assertEquals("Grayscale stop", signal())
+        manager.cancelAll()
+        SoftGrayscale.sync(app)
+        assertNull(signal())
+    }
+
+    @Test fun galaxyStopsOnSwitchOffAndEarlyTestEnd() {
+        ShadowBuild.setManufacturer("Samsung")
+        enable()
+        val controller = Robolectric.buildService(SoftBlocker::class.java).create()
+        try {
+            controller.get().onServiceConnected()
+            assertTrue(SoftBlocker.startTest(emptySet(), emptySet(), false, true, false))
+            fun signal() = manager.activeNotifications.single {
+                it.notification.channelId == "grayscale_routines"
+            }.notification.extras.getString(Notification.EXTRA_TEXT)
+            assertEquals("Grayscale start", signal())
+            SoftGrayscale.configure(app, false)
+            assertEquals("Grayscale stop", signal())
+            enable()
+            assertEquals("Grayscale start", signal())
+            SoftBlocker.endTest()
+            assertEquals("Grayscale stop", signal())
+        } finally {
+            controller.destroy()
+        }
     }
 
     @Test fun permissionAndOptInAreIndependent() {
