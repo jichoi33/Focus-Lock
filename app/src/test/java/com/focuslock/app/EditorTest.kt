@@ -23,6 +23,28 @@ class EditorTest {
         ui.waitForIdle()
     }
 
+    @Test fun galaxyGuideWorksForExistingUsersWithoutChangingTheSwitch() {
+        org.robolectric.shadows.ShadowBuild.setManufacturer("Samsung")
+        ui.runOnIdle { ui.activity.sheet = Sheet.Settings }
+        ui.onNodeWithText("Grayscale triggers").assertIsOff().performClick()
+        ui.onNodeWithText("Enable grayscale triggers?").assertExists()
+        ui.onNodeWithText("Create two routines yourself in Samsung", substring = true).assertExists()
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText("Samsung routine setup").performClick()
+        ui.onNodeWithText("Grayscale start", substring = true).assertExists()
+        ui.onNodeWithText("Grayscale stop", substring = true).assertExists()
+        ui.onNodeWithText("Got it").performClick()
+        ui.onNodeWithText("Grayscale triggers").assertIsOff()
+    }
+
+    @Test fun otherPhonesDoNotShowSamsungInstructions() {
+        org.robolectric.shadows.ShadowBuild.setManufacturer("Google")
+        ui.runOnIdle { ui.activity.sheet = Sheet.Settings }
+        ui.onNodeWithText("Samsung routine setup").assertDoesNotExist()
+        ui.onNodeWithText("Soft Lock grayscale").performClick()
+        ui.onNodeWithText("Support varies by phone", substring = true).assertExists()
+    }
+
     @Test fun durationUsesFiveMinuteStepsAndNeverZero() {
         ui.runOnIdle {
             ui.activity.softEditor.softDuration = DurationInput.of(60)

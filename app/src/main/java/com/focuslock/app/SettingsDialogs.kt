@@ -43,7 +43,9 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
                 }
                 if (Build.VERSION.SDK_INT >= 35) {
                     SettingsDivider()
-                    SwitchRow("Soft Lock grayscale", activity.grayscale, activity::toggleGrayscale, icon = "Contrast")
+                    SwitchRow(if (SoftGrayscale.galaxy) "Grayscale triggers" else "Soft Lock grayscale",
+                        activity.grayscale, activity::toggleGrayscale, icon = "Contrast")
+                    if (SoftGrayscale.galaxy) GalaxyRoutineGuide()
                 }
                 SettingsDivider()
                 ActionRow("Schedule reminders", icon = "Calendar", onClick = activity::openScheduleReminderSettings)
@@ -79,6 +81,32 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
             }
         }
     }
+}
+
+@Composable
+private fun GalaxyRoutineGuide() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    ActionRow("Samsung routine setup", icon = "List",
+        description = "This switch sends notifications. Create two routines yourself to control screen color.") {
+        open = true
+    }
+    if (!open) return
+    AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("Samsung routine setup") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Open Samsung Modes and Routines → Routines → +. Create two routines. Focus Lock cannot create or verify them for you.")
+                Text("For each routine, choose Notification received, select Focus Lock and enter the exact text below.")
+                Text("1. “${SoftGrayscale.START_TEXT}” → Turn grayscale on", style = MaterialTheme.typography.titleSmall)
+                Text("2. “${SoftGrayscale.STOP_TEXT}” → Turn grayscale off", style = MaterialTheme.typography.titleSmall)
+                Text("Keep Focus Lock notifications and the Grayscale routines channel enabled. Try a 1-minute test and check both transitions.")
+                Caption("If your phone has no grayscale action, this setup is unavailable. The stop routine turns grayscale off even if it was on before Soft Lock.")
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("Got it") } }
+    )
 }
 
 @Composable

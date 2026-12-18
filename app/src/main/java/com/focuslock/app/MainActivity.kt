@@ -598,9 +598,18 @@ class MainActivity : ComponentActivity() {
         val starting = action != SetupAction.Grayscale
         val instructions = if (granted) "" else
             "\n\nAndroid requires Do Not Disturb access. Allow Focus Lock, then come back."
-        prompt = Prompt("Grayscale during Soft Lock?",
-            "Turn the whole screen black and white until the timer ends, including breaks. " +
-                "Calls and notifications stay unchanged.$instructions",
+        val galaxy = SoftGrayscale.galaxy
+        val explanation = if (galaxy) {
+            "Focus Lock requests grayscale and sends start and stop notifications. " +
+                "The switch alone may leave the screen in color.\n\n" +
+                "Create two routines yourself in Samsung Modes and Routines. " +
+                "See Settings → Samsung routine setup in Focus Lock for instructions."
+        } else {
+            "Ask Android to turn the screen black and white during Soft Lock, including breaks. " +
+                "Support varies by phone. Calls and notifications stay unchanged."
+        }
+        prompt = Prompt(if (galaxy) "Enable grayscale triggers?" else "Grayscale during Soft Lock?",
+            explanation + instructions,
             if (granted) "Enable" else "Open settings",
             cancelLabel = if (starting) "Keep color" else "Cancel",
             cancel = { if (starting) finishGrayscaleSetup(action, false) }) {
@@ -666,12 +675,17 @@ class MainActivity : ComponentActivity() {
         val strict = softEditor.strictSites
         val timing = if (test) null else startTiming(minutes)
         val summary = when {
-            test && grayscale -> "This test uses grayscale. You can end it early."
+            test && grayscale && SoftGrayscale.galaxy -> "Check your grayscale routines at the start and end. You can end the test early."
+            test && grayscale -> "Android will receive a grayscale request. You can end the test early."
             test -> "You can end the test early."
             usingAllowlist && !hasApps -> "Essential apps only"
             usingAllowlist -> "Allowlist"
             else -> "Blocklist"
-        } + if (grayscale && !test) " · Grayscale" else ""
+        } + when {
+            !grayscale || test -> ""
+            SoftGrayscale.galaxy -> " · Grayscale triggers"
+            else -> " · Grayscale requested"
+        }
         prompt = Prompt(if (test) "Start 1-minute test?" else "Start Soft Lock?", summary,
             if (test) "Start test" else "Start", timing = timing,
             cancel = { softEditor.pendingSoftTest = false }) {

@@ -63,10 +63,13 @@ internal object SoftGrayscale {
 
     // One UI can report an active rule without applying its display effect. Separate
     // notification texts let Modes and Routines drive Samsung's own grayscale switch.
+    val galaxy: Boolean get() = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+    const val START_TEXT = "Grayscale start"
+    const val STOP_TEXT = "Grayscale stop"
     private const val CHANNEL = "grayscale_routines"
     private const val SENT_START = "routine_started"
     private fun signalRoutine(context: Context, active: Boolean) {
-        if (!Build.MANUFACTURER.equals("samsung", ignoreCase = true)) return
+        if (!galaxy) return
         val prefs = preferences(context)
         if (prefs.getBoolean(SENT_START, false) == active) return
         safely {
@@ -82,7 +85,7 @@ internal object SoftGrayscale {
             val notice = Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Soft Lock")
-                .setContentText(if (active) "Grayscale start" else "Grayscale stop")
+                .setContentText(if (active) START_TEXT else STOP_TEXT)
                 .setContentIntent(LockNotifications.openApp(context, true))
                 .setTimeoutAfter(10_000)
                 .setAutoCancel(true)
