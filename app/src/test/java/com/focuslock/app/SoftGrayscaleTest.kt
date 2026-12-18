@@ -136,7 +136,7 @@ class SoftGrayscaleTest {
 
     @Test fun extensionAndBreakKeepTheModeUntilTheNewDeadlineEvenAfterDisconnect() {
         enable()
-        assertTrue(EmergencyBreaks.configure(app, true, 1, 1))
+        assertTrue(EmergencyBreaks.configure(app, true, 1, 1, emptySet()))
         val service = Robolectric.buildService(SoftBlocker::class.java).create()
         try {
             service.get().onServiceConnected()

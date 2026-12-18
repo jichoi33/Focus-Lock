@@ -82,6 +82,7 @@ public final class SoftBlocker extends AccessibilityService {
     private final AppReturn appReturn = new AppReturn();
     private final BlockRules.GeminiWindows geminiWindows = new BlockRules.GeminiWindows();
     private final GeminiWindowInspector gemini = new GeminiWindowInspector(this, geminiWindows);
+    private Set<String> breakApps = java.util.Collections.emptySet();
     private long breakUntil;
     private long breakReset;
     private long noticeMidnight;
@@ -218,6 +219,11 @@ public final class SoftBlocker extends AccessibilityService {
         browserWindows.reset(inspectBrowsers ? AppCatalog.browsers(this, session.allowlist) : java.util.Collections.emptySet());
         navigation.reset();
         EmergencyBreaks breaks = EmergencyBreaks.current(this);
+        // A break uses a separate blocklist, including the usual essential app exemptions.
+        breakApps = new java.util.HashSet<>(breaks.blockedApps);
+        if (!breakApps.isEmpty()) {
+            breakApps.removeAll(session.allowlist ? AppCatalog.automatic(this, false) : essentials);
+        }
         breakUntil = breaks.until;
         breakReset = breaks.nextReset;
         updateNotice();
@@ -307,19 +313,19 @@ public final class SoftBlocker extends AccessibilityService {
         }
 
         long delay = IDLE_CHECK_MS;
-        if (paused || keyguard.isKeyguardLocked()) {
-            if (paused) geminiWindows.leaveGemini();
-            else geminiWindows.screenLocked();
+        if (paused) geminiWindows.leaveGemini();
+        if ((paused && breakApps.isEmpty()) || keyguard.isKeyguardLocked()) {
+            if (!paused) geminiWindows.screenLocked();
             hideCover();
         }
         else if (navigationUntil > now) delay = navigationUntil - now;
-        else delay = checkForeground(now);
+        else delay = checkForeground(now, paused);
         if (paused) delay = Math.min(delay, breakUntil - now);
         if (softActive) delay = Math.min(delay, Math.min(session.timer.elapsedEnd, breakReset) - now);
         handler.postDelayed(update, Math.max(1, delay));
     }
 
-    private long checkForeground(long now) {
+    private long checkForeground(long now, boolean paused) {
         AccessibilityNodeInfo root = foregroundRoot();
         if (root == null) {
             navigation.reset();
@@ -337,7 +343,7 @@ public final class SoftBlocker extends AccessibilityService {
             String title = null;
             String reason = "";
             boolean site = false;
-            boolean geminiEnabled = geminiSelected();
+            boolean geminiEnabled = !paused && geminiSelected();
             boolean geminiApp = BlockRules.GEMINI.equals(id);
             boolean googleHost = BlockRules.GOOGLE.equals(id) && geminiEnabled;
             boolean geminiSurface = googleHost && gemini.allowedGeminiSurface(root);
@@ -347,7 +353,13 @@ public final class SoftBlocker extends AccessibilityService {
                     geminiWindows.observeForeground(windowId, geminiSurface || geminiApp, geminiApp);
                 }
             }
-            if (BlockRules.appBlocked(id, session.allowlist, session.apps, essentials)
+            if (paused) {
+                navigation.reset();
+                if (breakApps.contains(id)) {
+                    title = appBlockTitle(id);
+                    reason = "Blocked during emergency breaks.";
+                }
+            } else if (BlockRules.appBlocked(id, session.allowlist, session.apps, essentials)
                     && !geminiSurface
                     && !(!googleHost && session.allowlist && session.allowBrowserTabs && browserWindows.browser(id) && browserWindows.customTab(root, id))) {
                 title = appBlockTitle(id);
@@ -399,7 +411,7 @@ public final class SoftBlocker extends AccessibilityService {
                 if (cover != null && remaining != Long.MAX_VALUE) {
                     if (remaining > 0) return Math.min(remaining, IDLE_CHECK_MS);
                     long current = SystemClock.elapsedRealtime();
-                    if (!session.active(current)
+                    if (!session.active(current) || (paused && current >= breakUntil)
                             || keyguard.isKeyguardLocked()) return 1L;
                     if (returnHome()) {
                         navigationUntil = current + NAVIGATION_SETTLE_MS;

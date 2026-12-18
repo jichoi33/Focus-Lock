@@ -32,6 +32,40 @@ class AppPickerTest {
         })
     }
 
+    @Test fun breakPickerSavesSeparatelyFromRegularAppRules() {
+        ui.runOnIdle {
+            installSettings()
+            ui.activity.sheet = Sheet.Breaks
+        }
+        ui.onNodeWithText("Blocked during breaks").performScrollTo().performClick()
+        ui.waitUntil(5_000) { ui.onAllNodesWithText(settings).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Android Settings").performClick()
+        ui.onNodeWithText("Done").performClick()
+        ui.runOnIdle { assertEquals(emptySet<String>(), EmergencyBreaks.current(ui.activity).blockedApps) }
+        ui.onNodeWithText("Save").performClick()
+        ui.runOnIdle { assertEquals(setOf(settings), EmergencyBreaks.current(ui.activity).blockedApps) }
+        ui.onNodeWithText("Emergency breaks").performClick()
+        ui.onNodeWithText("Blocked during breaks").performScrollTo().performClick()
+        ui.waitUntil(5_000) { ui.onAllNodesWithText("Selected (1)").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Android Settings").performClick()
+        ui.onNodeWithText("Done").performClick()
+        ui.onNodeWithContentDescription("Close").performClick()
+        ui.runOnIdle { assertEquals(setOf(settings), EmergencyBreaks.current(ui.activity).blockedApps) }
+    }
+
+    @Test fun runningLockShowsBreakAppsWithoutEditing() {
+        ui.runOnIdle {
+            installSettings()
+            EmergencyBreaks.configure(ui.activity, true, 5, 3, setOf(settings, "deleted.app"))
+            SoftStore(ui.activity).start(10 * Rule.MINUTE, setOf(settings), emptySet(), false, false, false)
+            ui.activity.refreshHard()
+            ui.activity.sheet = Sheet.Breaks
+        }
+        ui.waitUntil(5_000) { ui.onAllNodesWithText("Android Settings").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Blocked during breaks").assertHasNoClickAction()
+        ui.onNodeWithText("Save").assertDoesNotExist()
+    }
+
     private fun openTightenRules(allowlist: Boolean) {
         ui.runOnIdle {
             installSettings()

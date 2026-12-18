@@ -43,7 +43,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 
 @Composable
-private fun appChoices(activity: MainActivity, allowlist: Boolean): List<AppCatalog.Entry>? {
+internal fun appChoices(activity: MainActivity, allowlist: Boolean): List<AppCatalog.Entry>? {
     val picker = activity.appPicker
     val apps by produceState<List<AppCatalog.Entry>?>(null, picker, picker.revision, allowlist) {
         value = picker.choices(activity, allowlist)

@@ -822,7 +822,8 @@ class MainActivity : ComponentActivity() {
         val warning = nextHard?.let {
             "\n" + ClockLabels.deadline(it, clock.wall, use24Hour, "Hard Lock starts") + "."
         }.orEmpty()
-        val message = "Pause for up to $duration. ${b.remaining()} left today.$warning"
+        val reminder = if (b.blockedApps.isEmpty()) "" else "\nYour break blocklist still applies."
+        val message = "Pause for up to $duration. ${b.remaining()} left today.$reminder$warning"
         prompt = Prompt("Take an emergency break?", message, "Take break") {
             val latest = EmergencyBreaks.current(this)
             val at = SessionClock(this)
@@ -837,8 +838,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    internal fun configureBreaks(enabled: Boolean, minutes: Int, limit: Int) {
-        if (EmergencyBreaks.configure(this, enabled, minutes, limit)) {
+    internal fun configureBreaks(enabled: Boolean, minutes: Int, limit: Int, blockedApps: Set<String>) {
+        if (EmergencyBreaks.configure(this, enabled, minutes, limit, blockedApps)) {
             sheet = Sheet.Settings
             update()
         } else notify("Choose 1–60 minutes and 1–20 breaks before starting a lock.")

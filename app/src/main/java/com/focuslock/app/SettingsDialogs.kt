@@ -94,8 +94,22 @@ internal fun BreaksDialog(activity: MainActivity, state: FocusSnapshot, close: (
     var enabled by rememberSaveable(locked) { mutableStateOf(b.enabled) }
     var minutes by rememberSaveable(locked) { mutableIntStateOf(b.minutes.coerceIn(1, 60)) }
     var uses by rememberSaveable(locked) { mutableIntStateOf(b.limit.coerceIn(1, 20)) }
+    var selected by rememberSaveable(locked) { mutableStateOf(ArrayList(b.blockedApps)) }
+    var picking by rememberSaveable(locked) { mutableStateOf(false) }
+    val title = "Blocked during breaks"
+    if (picking && !locked) {
+        val back = { picking = false }
+        LoadApps(activity, title, back, false) { entries ->
+            val initial = remember(entries, selected) { selected.intersect(entries.map { it.id }.toSet()) }
+            AppPickerDialog(activity, title, entries, initial, close = back) {
+                selected = ArrayList(it)
+                back()
+            }
+        }
+        return
+    }
     FocusDialog("Emergency breaks", close, onConfirm = {
-        if (locked) close() else activity.configureBreaks(enabled, minutes, uses)
+        if (locked) close() else activity.configureBreaks(enabled, minutes, uses, selected.toSet())
     }, confirmLabel = if (locked) "Done" else "Save", bottom = true) {
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -105,6 +119,14 @@ internal fun BreaksDialog(activity: MainActivity, state: FocusSnapshot, close: (
                         BreakValue("Minutes per break", b.minutes.toString())
                         SettingsDivider()
                         BreakValue("Breaks per day", b.limit.toString())
+                        SettingsDivider()
+                        val apps = if (b.blockedApps.isEmpty()) emptyList() else
+                            appChoices(activity, false)?.filter { it.id in b.blockedApps }
+                        BreakValue(title, apps?.size?.toString() ?: "…")
+                        if (!apps.isNullOrEmpty()) {
+                            Caption(apps.joinToString { it.label },
+                                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+                        }
                     } else BreakValue("Allow breaks", "Off")
                 }
                 Caption("Editable after Soft Lock ends.")
@@ -118,6 +140,12 @@ internal fun BreaksDialog(activity: MainActivity, state: FocusSnapshot, close: (
                             Modifier.weight(1f), Int::toString) { uses = it }
                     }
                     Caption("Refills at midnight.")
+                    SettingsGroup {
+                        ActionRow(title, description = "Only these apps are blocked on a break.",
+                            value = appCount(activity, selected.toSet(), false), icon = "Lock") {
+                            picking = true
+                        }
+                    }
                 }
             }
         }

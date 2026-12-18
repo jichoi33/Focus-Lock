@@ -14,8 +14,10 @@ final class EmergencyBreaks {
     final int minutes, limit, used;
     final long until, sessionEnd, nextReset;
     final boolean enabled;
+    final Set<String> blockedApps;
 
-    private EmergencyBreaks(int minutes, int limit, int used, long until, long sessionEnd, long nextReset, boolean enabled) {
+    private EmergencyBreaks(int minutes, int limit, int used, long until, long sessionEnd, long nextReset,
+                            boolean enabled, Set<String> blockedApps) {
         this.minutes = minutes;
         this.limit = limit;
         this.used = used;
@@ -23,6 +25,7 @@ final class EmergencyBreaks {
         this.sessionEnd = sessionEnd;
         this.nextReset = nextReset;
         this.enabled = enabled;
+        this.blockedApps = Collections.unmodifiableSet(blockedApps);
     }
 
     int remaining() { return Math.max(0, limit - used); }
@@ -77,7 +80,7 @@ final class EmergencyBreaks {
         if (changed) edit.apply();
         if (nextReset >= end) nextReset = Long.MAX_VALUE;
         return new EmergencyBreaks(p.getInt("minutes", 5), p.getInt("limit", 3), used, until, end, nextReset,
-                new FocusStore(c).emergencyAllowed());
+                new FocusStore(c).emergencyAllowed(), p.getStringSet("blocked_apps", Collections.emptySet()));
     }
 
     private static LocalDate localDay(SessionClock clock) {
@@ -100,10 +103,11 @@ final class EmergencyBreaks {
         edit.apply();
     }
 
-    static boolean configure(Context c, boolean enabled, int minutes, int limit) {
+    static boolean configure(Context c, boolean enabled, int minutes, int limit, Set<String> blockedApps) {
         if (current(c).sessionEnd > 0 || SoftBlocker.activeTest() != null ||
                 minutes < 1 || minutes > 60 || limit < 1 || limit > 20) return false;
-        prefs(c).edit().putInt("minutes", minutes).putInt("limit", limit).apply();
+        prefs(c).edit().putInt("minutes", minutes).putInt("limit", limit)
+                .putStringSet("blocked_apps", new HashSet<>(blockedApps)).apply();
         new FocusStore(c).setEmergencyAllowed(enabled);
         return true;
     }
