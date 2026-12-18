@@ -680,11 +680,14 @@ class MainActivity : ComponentActivity() {
             if (SoftBlocker.activeTest() == null &&
                 !softStore.read().active(SystemClock.elapsedRealtime())) {
                 if (test) {
-                    SoftBlocker.startTest(apps, sites, strict, usingAllowlist, tabs)
+                    if (SoftBlocker.startTest(apps, sites, strict, usingAllowlist, tabs)) {
+                        SoftGrayscale.started(this)
+                    }
                 } else if (startTiming(minutes) != timing) {
                     startSoft()
                 } else {
                     softStore.start(minutes * Rule.MINUTE, apps, sites, strict, usingAllowlist, tabs)
+                    SoftGrayscale.started(this)
                 }
             }
         }

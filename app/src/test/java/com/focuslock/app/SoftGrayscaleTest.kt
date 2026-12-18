@@ -30,6 +30,10 @@ class ModeNotifications : ShadowNotificationManager() {
     }
 
     @Implementation
+    fun getAutomaticZenRuleState(id: String): Int =
+        last?.takeIf { it.id == getAutomaticZenRule(id)?.conditionId }?.state ?: Condition.STATE_FALSE
+
+    @Implementation
     fun setAutomaticZenRuleState(id: String, condition: Condition) {
         assertEquals(getAutomaticZenRule(id)!!.conditionId, condition.id)
         last = condition
@@ -73,6 +77,26 @@ class SoftGrayscaleTest {
             assertEquals(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, attempts.last().action)
             assertNull(attempts.last().data)
         }
+    }
+
+    @Test fun userStartRetriesAnIgnoredRequestAndReapplyDoesNotOutliveTimer() {
+        enable()
+        store.start(5 * Rule.MINUTE, emptySet(), emptySet(), false, true, false)
+        SoftGrayscale.started(app)
+        assertEquals(Condition.SOURCE_USER_ACTION, ModeNotifications.last!!.source)
+        ModeNotifications.last = null
+        val main = shadowOf(Looper.getMainLooper())
+        main.idleFor(Duration.ofSeconds(2))
+        assertActive(true)
+        assertEquals(Condition.SOURCE_SCHEDULE, ModeNotifications.last!!.source)
+        SoftGrayscale.reapply(app)
+        assertActive(false)
+        main.idleFor(Duration.ofSeconds(2))
+        assertActive(true)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(5 * Rule.MINUTE - 4200))
+        SoftGrayscale.reapply(app)
+        main.idleFor(Duration.ofSeconds(1))
+        assertActive(false)
     }
 
     @Test fun permissionAndOptInAreIndependent() {

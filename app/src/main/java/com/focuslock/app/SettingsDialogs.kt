@@ -44,6 +44,12 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
                 if (Build.VERSION.SDK_INT >= 35) {
                     SettingsDivider()
                     SwitchRow("Soft Lock grayscale", activity.grayscale, activity::toggleGrayscale, icon = "Contrast")
+                    if (activity.grayscale && state.soft.active(SystemClock.elapsedRealtime())) {
+                        SettingsDivider()
+                        ActionRow("Retry grayscale", description = "Use if the screen is still in color.") {
+                            SoftGrayscale.reapply(activity)
+                        }
+                    }
                 }
                 SettingsDivider()
                 ActionRow("Schedule reminders", icon = "Calendar", onClick = activity::openScheduleReminderSettings)
