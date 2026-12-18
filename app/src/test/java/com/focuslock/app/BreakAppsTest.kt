@@ -25,6 +25,20 @@ class BreakAppsTest {
     @Test fun breakOverridesAllowlistUntilResume() = checkBreak(true)
     @Test fun breakOverridesBlocklistUntilExpiry() = checkBreak(false)
 
+    @Test fun expiryUnlocksRemovalAndRejectsLateAdditions() {
+        val store = SoftStore(app)
+        assertTrue(EmergencyBreaks.configure(app, true, 5, 3, emptySet()))
+        store.start(5 * Rule.MINUTE, emptySet(), emptySet(), false, true, false)
+        val id = store.sessionId()
+        assertTrue(EmergencyBreaks.addBlockedApps(app, id, setOf("example.video")))
+        assertFalse(EmergencyBreaks.configure(app, true, 5, 3, emptySet()))
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        assertFalse(EmergencyBreaks.addBlockedApps(app, id, setOf("example.music")))
+        assertEquals(setOf("example.video"), EmergencyBreaks.current(app).blockedApps)
+        assertTrue(EmergencyBreaks.configure(app, true, 5, 3, emptySet()))
+        assertTrue(EmergencyBreaks.current(app).blockedApps.isEmpty())
+    }
+
     private fun checkBreak(allowlist: Boolean) {
         val store = SoftStore(app)
         val permanent = "example.social"
@@ -53,11 +67,23 @@ class BreakAppsTest {
         try {
             service.onServiceConnected()
             assertTrue(blocked(temporary))
+            assertFalse(EmergencyBreaks.addBlockedApps(app, "stale", setOf(temporary)))
+            assertTrue(EmergencyBreaks.addBlockedApps(app, id, setOf("example.music")))
             assertTrue(EmergencyBreaks.begin(app, id))
+            val before = EmergencyBreaks.current(app)
+            assertTrue(blocked("example.music"))
             assertFalse(EmergencyBreaks.configure(app, true, 5, 3, emptySet()))
             assertFalse(blocked(temporary))
             assertTrue(blocked(permanent))
             assertFalse(blocked(app.packageName))
+            assertTrue(EmergencyBreaks.addBlockedApps(app, id, setOf(temporary)))
+            assertTrue(EmergencyBreaks.addBlockedApps(app, id, emptySet()))
+            assertTrue(blocked(temporary))
+            assertTrue(blocked(permanent))
+            val after = EmergencyBreaks.current(app)
+            assertEquals(before.until, after.until)
+            assertEquals(before.remaining(), after.remaining())
+            assertEquals(before.blockedApps + temporary, after.blockedApps)
             assertEquals(regular, store.read().apps)
             if (allowlist) assertTrue(EmergencyBreaks.resume(app, id))
             else ShadowSystemClock.advanceBy(Duration.ofMinutes(5))

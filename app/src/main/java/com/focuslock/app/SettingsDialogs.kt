@@ -89,8 +89,27 @@ internal fun BreaksDialog(activity: MainActivity, state: FocusSnapshot, close: (
     var minutes by rememberSaveable(locked) { mutableIntStateOf(b.minutes.coerceIn(1, 60)) }
     var uses by rememberSaveable(locked) { mutableIntStateOf(b.limit.coerceIn(1, 20)) }
     var selected by rememberSaveable(locked) { mutableStateOf(ArrayList(b.blockedApps)) }
-    var picking by rememberSaveable(locked) { mutableStateOf(false) }
+    val addOnly = locked && b.enabled && !state.soft.test
+    var picking by rememberSaveable(locked, state.softSessionId) { mutableStateOf(false) }
     val title = "Blocked during breaks"
+    if (picking && addOnly) {
+        val back = { picking = false }
+        val pickerTitle = "Add apps to block on breaks"
+        LoadApps(activity, pickerTitle, back, false) { entries ->
+            val available = remember(entries, b.blockedApps) { entries.filterNot { it.id in b.blockedApps } }
+            AppPickerDialog(activity, pickerTitle, available, emptySet(), close = back, action = "Add") { ids ->
+                if (ids.isEmpty()) return@AppPickerDialog back()
+                val names = available.filter { it.id in ids }.joinToString("\n") { it.label }
+                activity.prompt = Prompt("Block during breaks?",
+                    "$names\n\nApplies to current and future breaks. You can remove apps after Soft Lock ends.",
+                    "Block") {
+                    activity.addBreakApps(state.softSessionId, ids)
+                    back()
+                }
+            }
+        }
+        return
+    }
     if (picking && !locked) {
         val back = { picking = false }
         LoadApps(activity, title, back, false) { entries ->
@@ -116,14 +135,20 @@ internal fun BreaksDialog(activity: MainActivity, state: FocusSnapshot, close: (
                         SettingsDivider()
                         val apps = if (b.blockedApps.isEmpty()) emptyList() else
                             appChoices(activity, false)?.filter { it.id in b.blockedApps }
-                        BreakValue(title, apps?.size?.toString() ?: "…")
+                        val count = apps?.size?.toString() ?: "…"
+                        if (addOnly) {
+                            ActionRow(title, description = "Add apps", value = count, icon = "Lock") {
+                                picking = true
+                            }
+                        } else BreakValue(title, count)
                         if (!apps.isNullOrEmpty()) {
                             Caption(apps.joinToString { it.label },
                                 Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
                         }
                     } else BreakValue("Allow breaks", "Off")
                 }
-                Caption("Editable after Soft Lock ends.")
+                Caption(if (addOnly) "You can only add apps until Soft Lock ends."
+                    else "Editable after Soft Lock ends.")
             } else {
                 SwitchRow("Allow breaks", enabled, { enabled = it })
                 if (enabled) {

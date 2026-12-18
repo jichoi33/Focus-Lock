@@ -65,7 +65,7 @@ Keep Focus Lock notifications and the **Grayscale routines** channel enabled. Te
 <summary>Tips and limitations</summary>
 
 - **Timers** use five-minute steps. Scroll past 23 hours for whole days, up to seven. Each day adds 24 hours.
-- **Breaks** keep the timer running. Before Soft Lock starts, choose **Settings → Emergency breaks → Blocked during breaks**. Only those apps stay blocked during a break. Your usual rules resume afterward. Breaks refill at midnight.
+- **Breaks** keep the timer running. Choose **Settings → Emergency breaks → Blocked during breaks**. During Soft Lock, you can add apps but cannot remove them. Additions apply immediately, including during a break. Your usual rules resume afterward. Breaks refill at midnight.
 - **Website rules** cover a domain and its subdomains in supported browsers. A page link such as `youtube.com/shorts` blocks the whole domain.
 - **Accessibility** may require **App info → Allow restricted settings** on sideloaded installations. If you see **Blocking paused**, reconnect the service. Check your Android Settings rule before starting a session.
 - **Hard Lock** also applies during calls. Android handles emergency calls from the lock screen. Device restrictions, revoked permissions or force-stopping the app can interrupt enforcement.

@@ -838,6 +838,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    internal fun addBreakApps(sessionId: String, additions: Set<String>) {
+        if (!EmergencyBreaks.addBlockedApps(this, sessionId, additions)) {
+            notify("The Soft Lock session changed. No apps were added.")
+        }
+        update()
+    }
+
     internal fun configureBreaks(enabled: Boolean, minutes: Int, limit: Int, blockedApps: Set<String>) {
         if (EmergencyBreaks.configure(this, enabled, minutes, limit, blockedApps)) {
             sheet = Sheet.Settings

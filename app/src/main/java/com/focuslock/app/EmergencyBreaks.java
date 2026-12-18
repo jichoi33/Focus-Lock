@@ -112,6 +112,19 @@ final class EmergencyBreaks {
         return true;
     }
 
+    static boolean addBlockedApps(Context c, String sessionId, Set<String> additions) {
+        EmergencyBreaks breaks = current(c);
+        if (!breaks.enabled || breaks.sessionEnd <= android.os.SystemClock.elapsedRealtime()
+                || !new SoftStore(c).sessionId().equals(sessionId)) return false;
+        // Merge with the latest saved list, even if another picker was open.
+        Set<String> merged = new HashSet<>(breaks.blockedApps);
+        if (merged.addAll(additions)) {
+            prefs(c).edit().putStringSet("blocked_apps", merged).apply();
+            SoftBlocker.refreshBreak();
+        }
+        return true;
+    }
+
     static boolean resume(Context c, String sessionId) {
         if (!SoftBlocker.isConnected() || !new SoftStore(c).sessionId().equals(sessionId)) return false;
         if (current(c).until <= android.os.SystemClock.elapsedRealtime()) return false;

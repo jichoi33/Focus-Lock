@@ -53,17 +53,39 @@ class AppPickerTest {
         ui.runOnIdle { assertEquals(setOf(settings), EmergencyBreaks.current(ui.activity).blockedApps) }
     }
 
-    @Test fun runningLockShowsBreakAppsWithoutEditing() {
+    @Test fun runningLockOnlyOffersNewBreakAppsAndConfirmsBeforeSaving() {
         ui.runOnIdle {
             installSettings()
+            shadowOf(ui.activity.packageManager).installPackage(PackageInfo().apply {
+                packageName = "example.video"
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = "example.video"
+                    nonLocalizedLabel = "Video"
+                    flags = ApplicationInfo.FLAG_INSTALLED
+                }
+            })
             EmergencyBreaks.configure(ui.activity, true, 5, 3, setOf(settings, "deleted.app"))
             SoftStore(ui.activity).start(10 * Rule.MINUTE, setOf(settings), emptySet(), false, false, false)
             ui.activity.refreshHard()
             ui.activity.sheet = Sheet.Breaks
         }
         ui.waitUntil(5_000) { ui.onAllNodesWithText("Android Settings").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("Blocked during breaks").assertHasNoClickAction()
         ui.onNodeWithText("Save").assertDoesNotExist()
+        ui.onNodeWithText("Blocked during breaks").performClick()
+        ui.waitUntil(5_000) { ui.onAllNodesWithText("example.video").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText(settings).assertDoesNotExist()
+        ui.onNodeWithText("Video").performClick()
+        ui.onNodeWithText("Add").performClick()
+        ui.onNodeWithText("Block during breaks?").assertIsDisplayed()
+        ui.runOnIdle { assertEquals(setOf(settings, "deleted.app"), EmergencyBreaks.current(ui.activity).blockedApps) }
+        ui.onNodeWithText("Block").performClick()
+        ui.runOnIdle {
+            assertEquals(setOf(settings, "deleted.app", "example.video"), EmergencyBreaks.current(ui.activity).blockedApps)
+            assertEquals(setOf(settings), SoftStore(ui.activity).read().apps)
+        }
+        ui.onNodeWithText("Blocked during breaks").performClick()
+        ui.onNodeWithText("Selected (0)").assertExists()
+        ui.onNodeWithText("example.video").assertDoesNotExist()
     }
 
     private fun openTightenRules(allowlist: Boolean) {
