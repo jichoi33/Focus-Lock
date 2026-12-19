@@ -36,7 +36,22 @@ public final class BlockRulesTest {
         for (String id : tools) check(!BlockRules.appBlocked(id, true, Set.of(), tools), "verified Galaxy tool");
         check(BlockRules.appBlocked("com.samsung.android.sm", true, Set.of(), tools), "unverified tool");
         check(BlockRules.appBlocked(browser, true, Set.of(), tools), "standalone browser");
+        check(BlockRules.separateGemini(true, Set.of(BlockRules.GEMINI)), "Gemini alone allowed");
+        check(BlockRules.separateGemini(false, Set.of(BlockRules.GOOGLE)), "Google blocked in session or break");
+        for (boolean list : new boolean[]{true, false}) {
+            check(!BlockRules.separateGemini(list, Set.of()), "same default rule");
+            check(!BlockRules.separateGemini(list, Set.of(BlockRules.GEMINI, BlockRules.GOOGLE)), "same explicit rule");
+        }
         var gemini = new BlockRules.GeminiWindows();
+        check(gemini.inspectTitle(1, "Gemini"), "restored Gemini without activity event");
+        gemini.observeForeground(1, true, false);
+        check(gemini.recordMenu(2, "android.app.Dialog", 50), "restored Gemini owns dialogs");
+        check(!gemini.inspectTitle(1, "Gemini - Google Search"), "search query is not a Gemini title");
+        check(!gemini.allows(1, -1) && !gemini.allows(2, -1), "changed title revokes window and dialog");
+        check(gemini.inspectTitle(1, "Google Gemini"), "full app title");
+        gemini.recordActivity(1, BlockRules.GOOGLE + ".SearchActivity", true, 70);
+        check(!gemini.inspectTitle(1, "Gemini") && !gemini.allows(1, -1), "search supersedes title");
+        gemini.clear();
         String main = "com.google.android.apps.search.assistant.surfaces.voice.robin.main.MainActivity";
         String feature = "com.google.android.apps.search.assistant.surfaces.voice.robin.feature.FeatureActivity";
         String search = BlockRules.GOOGLE + ".SearchActivity";
@@ -44,6 +59,26 @@ public final class BlockRulesTest {
         check(BlockRules.GeminiWindows.geminiActivity(main), "Google-hosted Gemini activity is recognized");
         check(BlockRules.GeminiWindows.geminiActivity(feature), "Gemini features can use other screens");
         check(!BlockRules.GeminiWindows.geminiActivity(search), "Google search is not Gemini");
+        String frame = "android.widget.FrameLayout";
+        gemini.recordActivity(60, main, false, 100);
+        gemini.observeForeground(60, true, false);
+        check(!gemini.recordOverlay(61, frame, 59, true), "unrelated base under full screen menu");
+        check(!gemini.recordOverlay(61, search, 60, true), "search is not a full screen menu");
+        check(gemini.recordOverlay(61, frame, 60, true), "full screen Compose menu over Gemini");
+        gemini.observeForeground(61, true, false);
+        check(gemini.recordMenu(62, "com.google.android.material.bottomsheet.BottomSheetDialog", 125),
+                "profile sheet from full screen menu");
+        gemini.observeForeground(62, true, false);
+        gemini.clicked(62, 130);
+        gemini.forget(62, 140);
+        check(gemini.recordHiddenMenu(63, frame, 150), "modal profile hides its source after a tap");
+        check(!gemini.recordHiddenMenu(64, frame, 155), "one tap cannot authorize another popup");
+        gemini.recordActivity(63, search, true, 160);
+        check(!gemini.allows(63, -1), "late Search event overrides a modal");
+        gemini.observeForeground(60, true, false);
+        gemini.forget(60, 170);
+        check(!gemini.recordHiddenMenu(65, frame, 180), "no permission from removal alone");
+        gemini.clear();
         gemini.recordActivity(5, main, false, 1000);
         check(gemini.allows(5, -1), "recognized Gemini window is allowed");
         gemini.recordActivity(6, helper, false, 1010);

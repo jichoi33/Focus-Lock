@@ -70,14 +70,15 @@ final class GeminiWindowInspector {
             geminiWindows.recordActivity(windowId, activity, true, SystemClock.uptimeMillis());
             return false;
         }
-        if (geminiWindows.recognized(windowId)) return geminiWindows.allows(windowId, -1);
         if (BlockRules.GeminiWindows.geminiActivity(activity)) {
             geminiWindows.recordActivity(windowId, activity, false, SystemClock.uptimeMillis());
             return true;
         }
+        if (!geminiWindows.needsTitle(windowId)) return geminiWindows.allows(windowId, -1);
         AccessibilityWindowInfo window = root.getWindow();
         if (window == null) return false;
         try {
+            if (geminiWindows.inspectTitle(windowId, window.getTitle())) return true;
             int parentId = -1;
             int anchorId = -1;
             AccessibilityWindowInfo parent = window.getParent();
@@ -102,7 +103,9 @@ final class GeminiWindowInspector {
                 }
             }
             if (geminiWindows.recordMenu(windowId, activity, SystemClock.uptimeMillis())) return true;
-            return verifyVisibleMenu(window, activity, parentId, anchorId);
+            if (verifyVisibleMenu(window, activity, parentId, anchorId)) return true;
+            return parentId < 0 && anchorId < 0
+                    && geminiWindows.recordHiddenMenu(windowId, activity, SystemClock.uptimeMillis());
         } finally {
             window.recycle();
         }
@@ -126,8 +129,8 @@ final class GeminiWindowInspector {
                 boolean attached = base.getId() == parent || base.getId() == anchor;
                 if (!attached && (parent >= 0 || anchor >= 0)) return false;
                 if (!attached && geminiWindows.foregroundGeminiIs(base.getId())) {
-                    return baseBounds.contains(bounds) && !SoftBlocker.obscures(popup, base)
-                            && geminiWindows.recordPopup(popup.getId(), activity);
+                    return baseBounds.contains(bounds) && geminiWindows.recordOverlay(
+                            popup.getId(), activity, base.getId(), SoftBlocker.obscures(popup, base));
                 }
                 if (!attached && !baseBounds.contains(bounds)) return false;
                 AccessibilityNodeInfo owner = base.getRoot();

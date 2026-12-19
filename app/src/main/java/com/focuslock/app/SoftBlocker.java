@@ -81,6 +81,7 @@ public final class SoftBlocker extends AccessibilityService {
     private final CoverRelease release = new CoverRelease();
     private final AppReturn appReturn = new AppReturn();
     private final BlockRules.GeminiWindows geminiWindows = new BlockRules.GeminiWindows();
+    private boolean trackGemini;
     private final GeminiWindowInspector gemini = new GeminiWindowInspector(this, geminiWindows);
     private Set<String> breakApps = java.util.Collections.emptySet();
     private long breakUntil;
@@ -201,7 +202,7 @@ public final class SoftBlocker extends AccessibilityService {
         awaitingSoftExpiry = session.active(SystemClock.elapsedRealtime());
         SoftGrayscale.sync(this);
         String currentSession = store.sessionId();
-        if (!currentSession.equals(sessionKey) || !geminiSelected()) geminiWindows.clear();
+        if (!currentSession.equals(sessionKey)) geminiWindows.clear();
         sessionKey = currentSession;
         if (!session.active(SystemClock.elapsedRealtime())) {
             handler.removeCallbacks(update);
@@ -211,10 +212,6 @@ public final class SoftBlocker extends AccessibilityService {
             return;
         }
         essentials = AppCatalog.automatic(this, session.allowlist);
-        if (geminiSelected()) {
-            launchers = AppCatalog.homeApps(getPackageManager());
-            gemini.readGoogleEntryActivities();
-        }
         boolean inspectBrowsers = session.allowlist ? session.allowBrowserTabs : !session.sites.isEmpty();
         browserWindows.reset(inspectBrowsers ? AppCatalog.browsers(this, session.allowlist) : java.util.Collections.emptySet());
         navigation.reset();
@@ -224,6 +221,12 @@ public final class SoftBlocker extends AccessibilityService {
         if (!breakApps.isEmpty()) {
             breakApps.removeAll(session.allowlist ? AppCatalog.automatic(this, false) : essentials);
         }
+        trackGemini = BlockRules.separateGemini(session.allowlist, session.apps)
+                || BlockRules.separateGemini(false, breakApps);
+        if (trackGemini) {
+            launchers = AppCatalog.homeApps(getPackageManager());
+            gemini.readGoogleEntryActivities();
+        } else geminiWindows.clear();
         breakUntil = breaks.until;
         breakReset = breaks.nextReset;
         updateNotice();
@@ -242,7 +245,7 @@ public final class SoftBlocker extends AccessibilityService {
         }
         CharSequence source = event.getPackageName();
         int type = event.getEventType();
-        if (geminiSelected()) {
+        if (trackGemini) {
             if (android.os.Build.VERSION.SDK_INT >= 28 && type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
                     && (event.getWindowChanges() & AccessibilityEvent.WINDOWS_CHANGE_REMOVED) != 0) {
                 geminiWindows.forget(event.getWindowId(), event.getEventTime());
@@ -313,9 +316,9 @@ public final class SoftBlocker extends AccessibilityService {
         }
 
         long delay = IDLE_CHECK_MS;
-        if (paused) geminiWindows.leaveGemini();
+        if (!geminiSelected(paused)) geminiWindows.leaveGemini();
         if ((paused && breakApps.isEmpty()) || keyguard.isKeyguardLocked()) {
-            if (!paused) geminiWindows.screenLocked();
+            geminiWindows.screenLocked();
             hideCover();
         }
         else if (navigationUntil > now) delay = navigationUntil - now;
@@ -343,7 +346,7 @@ public final class SoftBlocker extends AccessibilityService {
             String title = null;
             String reason = "";
             boolean site = false;
-            boolean geminiEnabled = !paused && geminiSelected();
+            boolean geminiEnabled = geminiSelected(paused);
             boolean geminiApp = BlockRules.GEMINI.equals(id);
             boolean googleHost = BlockRules.GOOGLE.equals(id) && geminiEnabled;
             boolean geminiSurface = googleHost && gemini.allowedGeminiSurface(root);
@@ -355,7 +358,7 @@ public final class SoftBlocker extends AccessibilityService {
             }
             if (paused) {
                 navigation.reset();
-                if (breakApps.contains(id)) {
+                if (breakApps.contains(id) && !geminiSurface) {
                     title = appBlockTitle(id);
                     reason = "Blocked during emergency breaks.";
                 }
@@ -428,9 +431,9 @@ public final class SoftBlocker extends AccessibilityService {
         }
     }
 
-    private boolean geminiSelected() {
-        return session.allowlist && session.apps.contains(BlockRules.GEMINI)
-                && !session.apps.contains(BlockRules.GOOGLE);
+    private boolean geminiSelected(boolean paused) {
+        return paused ? BlockRules.separateGemini(false, breakApps)
+                : BlockRules.separateGemini(session.allowlist, session.apps);
     }
 
     private long recheckUnknownCover(long now) {

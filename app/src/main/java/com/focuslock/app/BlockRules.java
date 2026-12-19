@@ -22,12 +22,17 @@ final class BlockRules {
         return allowlist != selection.contains(id);
     }
 
+    // Apply the Gemini rule only to its own windows inside a blocked Google app.
+    static boolean separateGemini(boolean allowlist, Set<String> apps) {
+        return apps.contains(GEMINI) == allowlist && apps.contains(GOOGLE) != allowlist;
+    }
+
     static final class GeminiWindows {
         private static final String GEMINI_ACTIVITY_PREFIX =
                 "com.google.android.apps.search.assistant.surfaces.voice.robin.";
         private static final long HANDOFF_MS = 2500L;
         private static final long MENU_TRANSITION_MS = 1000L;
-        private enum Kind { GEMINI, GOOGLE, COMPANION, POPUP, ATTACHED, RESTORED }
+        private enum Kind { GEMINI, TITLED, GOOGLE, COMPANION, POPUP, ATTACHED, RESTORED }
         private record Surface(String activity, Kind kind, int origin) {
             boolean allowed() { return kind != Kind.GOOGLE; }
             boolean popup() { return kind == Kind.POPUP || kind == Kind.ATTACHED || kind == Kind.RESTORED; }
@@ -43,13 +48,34 @@ final class BlockRules {
             return className.startsWith(GEMINI_ACTIVITY_PREFIX) && className.endsWith("Activity");
         }
 
+        // A resumed Google-hosted task may expose only a generic root and its window title.
+        // Revalidate this weaker signal on every inspection, never over a known Google activity.
+        boolean needsTitle(int window) {
+            Surface current = windows.get(window);
+            return current == null || current.kind == Kind.TITLED;
+        }
+
+        boolean inspectTitle(int window, CharSequence title) {
+            if (window < 0 || !needsTitle(window)) return false;
+            if (title != null && ("Gemini".contentEquals(title) || "Google Gemini".contentEquals(title))) {
+                windows.put(window, new Surface("", Kind.TITLED, -1));
+                return true;
+            }
+            if (windows.remove(window) != null && foregroundGeminiIs(window)) leaveGemini();
+            return false;
+        }
+
         static boolean menuClass(String name) {
             return name.equals("android.widget.PopupWindow")
                     || name.endsWith(".PopupDecorView") || name.endsWith(".ListPopupWindow")
+                    || name.endsWith(".BottomSheetDialog") || name.endsWith(".ComponentDialog")
+                    || name.endsWith(".AppCompatDialog") || name.endsWith(".ComposeDialog")
                     || name.equals("android.app.Dialog") || name.endsWith(".AlertDialog")
                     || name.equals("androidx.compose.ui.window.PopupLayout")
                     || name.equals("androidx.compose.ui.window.DialogWrapper")
-                    || name.startsWith("com.google.android.libraries.onegoogle.accountmenu.");
+                    || name.startsWith("com.google.android.libraries.onegoogle.accountmenu.")
+                    || name.startsWith("com.google.android.libraries.onegoogle.accountmanagement.")
+                    || name.endsWith(".AccountMenuActivity");
         }
 
         boolean recordMenu(int window, String className, long now) {
@@ -61,6 +87,28 @@ final class BlockRules {
             // Account menus can announce their Activity more than once.
             if (known != null) return known.popup();
             return (foregroundGemini >= 0 || openingMenu) && addPopup(window, className, foregroundGemini, Kind.POPUP);
+        }
+
+        private static boolean genericContainer(String name) {
+            return name.equals("android.widget.FrameLayout") || name.equals("android.view.View")
+                    || name.equals("android.view.ViewGroup") || name.endsWith(".DecorView")
+                    || name.equals("androidx.compose.ui.platform.ComposeView");
+        }
+
+        // Compose sheets can occupy the entire window, with no popup class or anchor.
+        // Require the foreground Gemini window directly underneath, or a click followed
+        // by its removal. A standalone Google activity always overrides this inference.
+        boolean recordOverlay(int window, String name, int base, boolean fullScreen) {
+            if (!foregroundGeminiIs(base)) return false;
+            if (fullScreen && !genericContainer(name) && !menuClass(name)) return false;
+            return recordPopup(window, name);
+        }
+
+        boolean recordHiddenMenu(int window, String name, long now) {
+            if (!genericContainer(name) || lastGeminiClick < 0 || geminiWindowHiddenAt < lastGeminiClick
+                    || now < geminiWindowHiddenAt || now - lastGeminiClick > MENU_TRANSITION_MS) return false;
+            lastGeminiClick = -1L;
+            return addPopup(window, name, -1, Kind.POPUP);
         }
 
         boolean recordPopup(int window, String className) {
@@ -148,6 +196,7 @@ final class BlockRules {
             if (geminiApp && window >= 0) windows.put(window, new Surface(GEMINI, Kind.GEMINI, -1));
             Surface surface = windows.get(window);
             foregroundGemini = surface != null && surface.allowed() ? window : -1;
+            if (foregroundGemini >= 0) geminiWindowHiddenAt = -1L;
         }
 
         void clicked(int window, long now) {
