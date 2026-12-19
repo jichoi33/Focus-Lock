@@ -252,9 +252,12 @@ public final class SoftBlocker extends AccessibilityService {
             } else if (source != null && type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 if (BlockRules.GOOGLE.contentEquals(source)) gemini.recordGoogleActivity(event);
                 else if (launchers.contains(source.toString())) geminiWindows.leaveGemini();
-            } else if (source != null && type == AccessibilityEvent.TYPE_VIEW_CLICKED
+            } else if (source != null && (type == AccessibilityEvent.TYPE_VIEW_CLICKED
+                    || type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED)
                     && (BlockRules.GOOGLE.contentEquals(source) || BlockRules.GEMINI.contentEquals(source))) {
-                geminiWindows.clicked(event.getWindowId(), event.getEventTime());
+                if (type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) {
+                    geminiWindows.longPressed(event.getWindowId(), event.getEventTime());
+                } else geminiWindows.clicked(event.getWindowId(), event.getEventTime());
             }
         }
         // A custom tab can hide its toolbar on scroll. Its activity still owns the same window.

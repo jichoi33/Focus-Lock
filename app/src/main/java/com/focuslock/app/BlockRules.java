@@ -42,6 +42,8 @@ final class BlockRules {
         private final Map<Integer, Integer> suspendedMenus = new HashMap<>();
         private int foregroundGemini = -1;
         private long lastGeminiClick = -1L;
+        private int menuSource = -1;
+        private long menuGestureAt = -1L;
         private long geminiWindowHiddenAt = -1L;
 
         static boolean geminiActivity(String className) {
@@ -96,8 +98,8 @@ final class BlockRules {
         }
 
         // Compose sheets can occupy the entire window, with no popup class or anchor.
-        // Require the foreground Gemini window directly underneath, or a click followed
-        // by its removal. A standalone Google activity always overrides this inference.
+        // Require the foreground Gemini window directly underneath, or a recent gesture
+        // on the Gemini window obscured by the sheet. A standalone Google activity always overrides this inference.
         boolean recordOverlay(int window, String name, int base, boolean fullScreen) {
             if (!foregroundGeminiIs(base)) return false;
             if (fullScreen && !genericContainer(name) && !menuClass(name)) return false;
@@ -105,10 +107,12 @@ final class BlockRules {
         }
 
         boolean recordHiddenMenu(int window, String name, long now) {
-            if (!genericContainer(name) || lastGeminiClick < 0 || geminiWindowHiddenAt < lastGeminiClick
-                    || now < geminiWindowHiddenAt || now - lastGeminiClick > MENU_TRANSITION_MS) return false;
-            lastGeminiClick = -1L;
-            return addPopup(window, name, -1, Kind.POPUP);
+            // A modal can hide the source from getWindows() without a removal event.
+            if (!genericContainer(name) || window < 0 || window == menuSource || menuSource < 0
+                    || now < menuGestureAt || now - menuGestureAt > MENU_TRANSITION_MS) return false;
+            boolean removed = foregroundGemini < 0 && geminiWindowHiddenAt >= menuGestureAt;
+            if (!removed && !foregroundGeminiIs(menuSource)) return false;
+            return addPopup(window, name, removed ? -1 : menuSource, Kind.POPUP);
         }
 
         boolean recordPopup(int window, String className) {
@@ -164,6 +168,8 @@ final class BlockRules {
         private boolean addPopup(int window, String className, int origin, Kind kind) {
             if (window < 0 || windows.containsKey(window)) return false;
             windows.put(window, new Surface(className, kind, origin));
+            menuSource = -1;
+            lastGeminiClick = -1L;
             geminiWindowHiddenAt = -1L;
             return true;
         }
@@ -175,10 +181,12 @@ final class BlockRules {
         void recordActivity(int window, String activity, boolean standalone, long now) {
             if (window < 0) return;
             if (geminiActivity(activity)) {
+                if (menuSource != window) menuSource = -1;
                 windows.put(window, new Surface(activity, Kind.GEMINI, -1));
                 lastGeminiClick = -1L;
                 return;
             }
+            menuSource = -1;
             Surface previous = windows.get(window);
             boolean keepCompanion = previous != null && previous.kind == Kind.COMPANION && previous.activity.equals(activity);
             boolean recentClick = lastGeminiClick >= 0 && now >= lastGeminiClick && now - lastGeminiClick <= HANDOFF_MS;
@@ -196,12 +204,28 @@ final class BlockRules {
             if (geminiApp && window >= 0) windows.put(window, new Surface(GEMINI, Kind.GEMINI, -1));
             Surface surface = windows.get(window);
             foregroundGemini = surface != null && surface.allowed() ? window : -1;
-            if (foregroundGemini >= 0) geminiWindowHiddenAt = -1L;
+            if (foregroundGemini >= 0) {
+                if (menuSource != foregroundGemini) menuSource = -1;
+                geminiWindowHiddenAt = -1L;
+            }
+        }
+
+        private void menuGesture(int window, long now) {
+            if (!foregroundGeminiIs(window)) return;
+            menuSource = window;
+            menuGestureAt = now;
+            lastGeminiClick = -1L;
+        }
+
+        void longPressed(int window, long now) {
+            // A long press can open a menu, never an unrelated Google activity.
+            menuGesture(window, now);
         }
 
         void clicked(int window, long now) {
             // A companion can present a menu but cannot authorize arbitrary further activities.
             if (window < 0 || window != foregroundGemini) return;
+            menuGesture(window, now);
             Surface source = windows.get(window);
             if (source != null && source.kind != Kind.COMPANION) lastGeminiClick = now;
         }
@@ -218,7 +242,11 @@ final class BlockRules {
         }
 
         void forget(int window, long now) {
-            windows.remove(window);
+            Surface dismissed = windows.remove(window);
+            // A menu can close before its confirmation dialog appears. Carry the
+            // remaining gesture time back to the verified parent, without renewing it.
+            if (menuSource == window && dismissed != null && dismissed.popup()
+                    && allows(dismissed.origin, -1)) menuSource = dismissed.origin;
             suspendedMenus.remove(window);
             suspendedMenus.values().removeIf(id -> id == window);
             if (foregroundGeminiIs(window)) {
@@ -234,6 +262,7 @@ final class BlockRules {
 
         private void resetForeground() {
             foregroundGemini = -1;
+            menuSource = -1;
             geminiWindowHiddenAt = -1L;
             lastGeminiClick = -1L;
             windows.values().removeIf(surface -> surface.kind == Kind.COMPANION || surface.popup());

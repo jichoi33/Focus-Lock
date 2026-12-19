@@ -76,7 +76,9 @@ final class GeminiWindowInspector {
         }
         if (!geminiWindows.needsTitle(windowId)) return geminiWindows.allows(windowId, -1);
         AccessibilityWindowInfo window = root.getWindow();
-        if (window == null) return false;
+        if (window == null) {
+            return geminiWindows.recordHiddenMenu(windowId, activity, SystemClock.uptimeMillis());
+        }
         try {
             if (geminiWindows.inspectTitle(windowId, window.getTitle())) return true;
             int parentId = -1;
