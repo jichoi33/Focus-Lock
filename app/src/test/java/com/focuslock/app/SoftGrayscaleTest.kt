@@ -80,7 +80,7 @@ class SoftGrayscaleTest {
     @Test fun galaxySignalsOnlyTransitionsAndStopsAtExpiry() {
         ShadowBuild.setManufacturer("samsung")
         fun signal() = manager.activeNotifications.singleOrNull {
-            it.notification.channelId == "grayscale_routines"
+            it.notification.extras.getString(Notification.EXTRA_TEXT)?.startsWith("Soft Lock ") == true
         }?.notification?.extras?.getString(Notification.EXTRA_TEXT)
         assertFalse(SoftGrayscale.shouldOffer(app))
         assertFalse(SoftGrayscale.hasAccess(app))
@@ -88,13 +88,21 @@ class SoftGrayscaleTest {
         store.start(5 * Rule.MINUTE, emptySet(), emptySet(), false, true, false)
         SoftGrayscale.started(app)
         assertFalse(SoftGrayscale.hasAccess(app))
-        assertEquals("Grayscale start", signal())
+        assertEquals("Soft Lock started", signal())
+        assertEquals(LockNotifications.SOFT_CHANNEL, manager.activeNotifications.single().notification.channelId)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(4))
+        LockNotifications.showSoft(app, store.read())
+        assertNull(signal())
+        assertTrue(manager.activeNotifications.single().isOngoing)
         manager.cancelAll()
         SoftGrayscale.sync(app)
         assertNull(signal())
         ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
         SoftGrayscale.sync(app)
-        assertEquals("Grayscale stop", signal())
+        assertEquals("Soft Lock ended", signal())
+        assertEquals("focus_completion", manager.activeNotifications.single().notification.channelId)
+        LockNotifications.showCompletion(app, SessionCompletion.SOFT)
+        assertNull(signal())
         manager.cancelAll()
         SoftGrayscale.sync(app)
         assertNull(signal())
@@ -108,14 +116,39 @@ class SoftGrayscaleTest {
             controller.get().onServiceConnected()
             assertTrue(SoftBlocker.startTest(emptySet(), emptySet(), false, true, false))
             fun signal() = manager.activeNotifications.single {
-                it.notification.channelId == "grayscale_routines"
+                it.notification.extras.getString(Notification.EXTRA_TEXT)?.startsWith("Soft Lock ") == true
             }.notification.extras.getString(Notification.EXTRA_TEXT)
-            assertEquals("Grayscale start", signal())
+            assertEquals("Soft Lock started", signal())
             SoftBlocker.endTest()
-            assertEquals("Grayscale stop", signal())
+            assertEquals("Soft Lock ended", signal())
+            assertEquals("grayscale_routines", manager.activeNotifications.single().notification.channelId)
         } finally {
             controller.destroy()
         }
+    }
+
+    @Test fun galaxyCompletionBeforeAlarmAndHardRepostDoNotRepeatSignals() {
+        ShadowBuild.setManufacturer("Samsung")
+        store.start(5 * Rule.MINUTE, emptySet(), emptySet(), false, true, false)
+        SoftGrayscale.started(app)
+        manager.cancelAll()
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        store.checkCompletion(SessionClock(app), SessionCompletion(app))
+        SoftGrayscale.sync(app)
+        assertEquals("Soft Lock ended", manager.activeNotifications.single().notification.extras.getString(Notification.EXTRA_TEXT))
+        store.start(5 * Rule.MINUTE, emptySet(), emptySet(), false, true, false)
+        SoftGrayscale.started(app)
+        LockNotifications.showCompletion(app, SessionCompletion.HARD or SessionCompletion.SOFT)
+        assertFalse(manager.activeNotifications.any { it.notification.extras.getString(Notification.EXTRA_TEXT) == "Soft Lock ended" })
+        assertTrue(SoftGrayscale.needsSignal(app, false))
+    }
+
+    @Test fun galaxyUpdateFinishesAnOlderRoutine() {
+        ShadowBuild.setManufacturer("Samsung")
+        app.getSharedPreferences("soft_grayscale", 0).edit().putBoolean("routine_started", true).apply()
+        SoftGrayscale.sync(app)
+        assertEquals("Grayscale stop", manager.activeNotifications.single().notification.extras.getString(Notification.EXTRA_TEXT))
+        assertFalse(SoftGrayscale.needsSignal(app, false))
     }
 
     @Test fun galaxyRetiresOldModeWithoutLosingRoutineSignals() {
@@ -126,7 +159,7 @@ class SoftGrayscaleTest {
         ShadowBuild.setManufacturer("Samsung")
         assertFalse(SoftGrayscale.sync(app))
         assertActive(false)
-        assertTrue(manager.activeNotifications.any { it.id == 89 })
+        assertTrue(manager.activeNotifications.any { it.notification.channelId == LockNotifications.SOFT_CHANNEL })
         assertTrue(shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.any {
             it.triggerAtMs == store.read().timer.elapsedEnd
         })
@@ -137,10 +170,10 @@ class SoftGrayscaleTest {
         shadowOf(manager).setNotificationsEnabled(false)
         store.start(5 * Rule.MINUTE, emptySet(), emptySet(), false, true, false)
         SoftGrayscale.started(app)
-        assertFalse(manager.activeNotifications.any { it.id == 89 })
+        assertFalse(manager.activeNotifications.any { it.notification.channelId == LockNotifications.SOFT_CHANNEL })
         shadowOf(manager).setNotificationsEnabled(true)
         SoftGrayscale.sync(app)
-        assertTrue(manager.activeNotifications.any { it.id == 89 })
+        assertTrue(manager.activeNotifications.any { it.notification.channelId == LockNotifications.SOFT_CHANNEL })
     }
 
     @Test fun permissionAndOptInAreIndependent() {

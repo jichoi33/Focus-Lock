@@ -396,10 +396,10 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun openRoutineNotifications() {
-        openNotificationSettings(SoftGrayscale.routineChannel(this))
+        openNotificationSettings(null)
     }
 
-    private fun openNotificationSettings(channel: String) {
+    private fun openNotificationSettings(channel: String?) {
         val asked = getPreferences(MODE_PRIVATE)
         if (Build.VERSION.SDK_INT >= 33 &&
             !getSystemService(NotificationManager::class.java).areNotificationsEnabled() &&
@@ -409,7 +409,7 @@ class MainActivity : ComponentActivity() {
         } else {
             val appSettings = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+            if (channel == null || !getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
                 startActivity(appSettings)
             } else {
                 val channelSettings = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)

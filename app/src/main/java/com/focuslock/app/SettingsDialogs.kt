@@ -5,6 +5,8 @@
 
 package com.focuslock.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
@@ -87,28 +89,52 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
 @Composable
 private fun GalaxyRoutineGuide(activity: MainActivity) {
     var open by rememberSaveable { mutableStateOf(false) }
-    ActionRow("Samsung routine setup", icon = "List",
-        description = "Want grayscale during Soft Lock? Set up two optional routines.") {
+    ActionRow("Samsung Modes", icon = "Contrast",
+        description = "Link Soft Lock to a mode for grayscale or other settings.") {
         open = true
     }
     if (!open) return
     AlertDialog(
         onDismissRequest = { open = false },
-        title = { Text("Samsung routine setup") },
+        title = { Text("Samsung Modes") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Focus Lock automatically sends silent notifications when Soft Lock starts and ends. To switch screen colors, create two routines in Samsung Modes and Routines → Routines → +.")
-                Text("For each routine, set If → Notification received → Focus Lock → Specific keyword. Enter the text shown, choose the matching Then action and save.")
-                Text("1. “${SoftGrayscale.START_TEXT}” → Turn grayscale on", style = MaterialTheme.typography.titleSmall)
-                Text("2. “${SoftGrayscale.STOP_TEXT}” → Turn grayscale off", style = MaterialTheme.typography.titleSmall)
-                Text("Keep Focus Lock notifications and the Grayscale routines channel enabled. Try a 1-minute test and check both transitions.")
-                Caption("If your phone has no grayscale action, this setup is unavailable. The stop routine turns grayscale off even if it was on before Soft Lock.")
+                Text("1. Choose a mode", style = MaterialTheme.typography.titleMedium)
+                Text("In Modes and Routines, create a custom mode. Add Grayscale or any settings you want during Soft Lock.")
+                Text("2. Create two routines", style = MaterialTheme.typography.titleMedium)
+                Text("For each routine, choose If → Notification received → Focus Lock → Specific keyword. Copy a phrase below. Under Then, turn your mode on or off.")
+                RoutineKeyword(activity, SoftGrayscale.START_TEXT, "Turn mode on")
+                RoutineKeyword(activity, SoftGrayscale.STOP_TEXT, "Turn mode off")
+                Caption("Allow Focus Lock notifications, then try a 1-minute test. Keep the mode actions in your routines and update both keywords if you used an older version.")
             }
         },
         dismissButton = { TextButton(onClick = activity::openRoutineNotifications) { Text("Notifications") } },
         confirmButton = { TextButton(onClick = { open = false }) { Text("Got it") } }
     )
+}
+
+@Composable
+private fun RoutineKeyword(activity: MainActivity, keyword: String, action: String) {
+    Surface(
+        onClick = {
+            activity.getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("Focus Lock", keyword))
+            if (Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(
+                activity, "Keyword copied", android.widget.Toast.LENGTH_SHORT).show()
+        },
+        shape = FocusDesign.card,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest
+    ) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(keyword, style = MaterialTheme.typography.titleSmall)
+                Caption(action)
+            }
+            Text("Copy", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        }
+    }
 }
 
 @Composable

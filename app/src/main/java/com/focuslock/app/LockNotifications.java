@@ -22,6 +22,13 @@ final class LockNotifications {
 
     private LockNotifications() {}
 
+    // Let One UI read a regular notification before the same card becomes ongoing.
+    // Coalesce identical refreshes from the activity and accessibility service.
+    private static long initialEnd;
+    private static long initialUntil;
+    private static boolean initialTest;
+
+
     static void createChannel(NotificationManager manager, String id, String name) {
         boolean sessionChannel = FocusService.CHANNEL.equals(id) || SOFT_CHANNEL.equals(id);
         NotificationChannel channel = new NotificationChannel(id, name,
@@ -94,11 +101,16 @@ final class LockNotifications {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         long remaining = session.timer.elapsedEnd - SystemClock.elapsedRealtime();
         if (remaining <= 0) {
+            initialUntil = 0;
             manager.cancel(SOFT_ID);
             return;
         }
         if (!available(context, true)) return;
         boolean paused = !session.test && breakUntil > SystemClock.elapsedRealtime();
+        boolean start = SoftGrayscale.needsSignal(context, true);
+        if (!start && !paused && session.timer.elapsedEnd == initialEnd && session.test == initialTest
+                && SystemClock.elapsedRealtime() < initialUntil) return;
+        initialUntil = 0;
         long countdown = paused ? Math.min(remaining, breakUntil - SystemClock.elapsedRealtime()) : remaining;
         Notification.Builder notification = timer(context, SOFT_CHANNEL,
                 session.test ? "Soft Lock test" : paused ? "Emergency break" : "Soft Lock",
@@ -116,7 +128,19 @@ final class LockNotifications {
                             PendingIntent.FLAG_IMMUTABLE);
             notification.addAction(new Notification.Action.Builder(null, paused ? "Resume" : "Emergency break", control).build());
         }
+        if (start) notification.setOngoing(false)
+                .setContentTitle(session.test ? "1-minute test" : paused ? "Emergency break" : "Focus timer")
+                .setContentText(SoftGrayscale.START_TEXT);
         manager.notify(SOFT_ID, notification.build());
+        if (start) {
+            SoftGrayscale.sent(context, true);
+            manager.cancel(90);
+            initialEnd = session.timer.elapsedEnd;
+            initialTest = session.test;
+            initialUntil = SystemClock.elapsedRealtime() + 3000L;
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    SoftBlocker::refreshHardStatus, 3100L);
+        }
     }
 
     static void showSoftRecovery(Context context, long remaining) {
@@ -138,6 +162,25 @@ final class LockNotifications {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled()) return;
         manager.notify(COMPLETION_ID, completion(context, modes).build());
+    }
+
+    // Only a newly completed Soft Lock may signal stop. Reposting an old result
+    // after Hard Lock or dismissal must not turn off a later session's mode.
+    static void showSoftCompletion(Context context, int modes) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (!manager.areNotificationsEnabled()) return;
+        Notification.Builder notice = completion(context, modes);
+        boolean stop = SoftGrayscale.needsSignal(context, false)
+                && manager.getNotificationChannel(COMPLETION_CHANNEL).getImportance() != NotificationManager.IMPORTANCE_NONE;
+        if (stop) {
+            if (modes == SessionCompletion.SOFT) notice.setContentTitle(context.getString(R.string.completion_message));
+            notice.setContentText(SoftGrayscale.stopText(context));
+        }
+        manager.notify(COMPLETION_ID, notice.build());
+        if (stop) {
+            manager.cancel(89);
+            SoftGrayscale.sent(context, false);
+        }
     }
 
     static Notification.Builder completion(Context context, int modes) {

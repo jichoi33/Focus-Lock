@@ -64,20 +64,38 @@ internal object SoftGrayscale {
     // One UI can report an active rule without applying its display effect. Separate
     // notification texts let Modes and Routines drive Samsung's own grayscale switch.
     val galaxy: Boolean get() = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
-    const val START_TEXT = "Grayscale start"
-    const val STOP_TEXT = "Grayscale stop"
+    const val START_TEXT = "Soft Lock started"
+    const val STOP_TEXT = "Soft Lock ended"
     private const val CHANNEL = "grayscale_routines"
     private const val SENT_START = "routine_started"
-    fun routineChannel(context: Context): String {
+    private fun routineChannel(context: Context) {
         val channel = NotificationChannel(CHANNEL, "Grayscale routines", NotificationManager.IMPORTANCE_LOW)
         channel.setSound(null, null)
         channel.enableVibration(false)
         channel.setShowBadge(false)
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        return CHANNEL
     }
 
-    private fun signalRoutine(context: Context, active: Boolean) {
+    @JvmStatic
+    fun needsSignal(context: Context, start: Boolean): Boolean {
+        if (!galaxy || preferences(context).getBoolean(SENT_START, false) == start) return false
+        // Preserve the user's choice if they muted routine signals in an earlier release.
+        val manager = context.getSystemService(NotificationManager::class.java)
+        return manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    @JvmStatic
+    fun sent(context: Context, start: Boolean) {
+        preferences(context).edit().putBoolean(SENT_START, start).putBoolean("session_keywords", true).apply()
+    }
+
+    // An update during a session must still finish the routine that started it.
+    @JvmStatic
+    fun stopText(context: Context): String =
+        if (preferences(context).getBoolean("session_keywords", false)) STOP_TEXT else "Grayscale stop"
+
+    private fun fallbackSignal(context: Context, active: Boolean) {
         val prefs = preferences(context)
         if (prefs.getBoolean(SENT_START, false) == active) return
         safely {
@@ -88,15 +106,15 @@ internal object SoftGrayscale {
                 return@safely false
             val notice = Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Soft Lock")
-                .setContentText(if (active) START_TEXT else STOP_TEXT)
+                .setContentTitle(if (active) "Focus timer" else "Timer finished")
+                .setContentText(if (active) START_TEXT else stopText(context))
                 .setContentIntent(LockNotifications.openApp(context, true))
                 .setTimeoutAfter(10_000)
                 .setAutoCancel(true)
                 .build()
             manager.cancel(if (active) 90 else 89)
             manager.notify(if (active) 89 else 90, notice)
-            prefs.edit().putBoolean(SENT_START, active).apply()
+            sent(context, active)
             true
         }
     }
@@ -114,7 +132,18 @@ internal object SoftGrayscale {
                 }
             }
             val pending = prefs.getBoolean(SENT_START, false)
-            signalRoutine(context, active)
+            if (pending != active) safely {
+                if (active) {
+                    LockNotifications.showSoft(context, session)
+                } else {
+                    // The backup alarm may run before the service records completion.
+                    SoftStore(context).checkCompletion(SessionClock(context), SessionCompletion(context))
+                }
+                // Tests have no completion card. A disabled timer or completion channel
+                // also needs the original silent notification as a fallback.
+                fallbackSignal(context, active)
+                true
+            }
             if (active || pending) safely {
                 AlarmReceiver.scheduleGrayscaleExpiry(context, if (active) session.timer.elapsedEnd else Long.MAX_VALUE)
                 true
