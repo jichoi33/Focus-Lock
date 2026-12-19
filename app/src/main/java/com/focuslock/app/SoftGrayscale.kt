@@ -26,7 +26,7 @@ internal object SoftGrayscale {
         context.getSharedPreferences("soft_grayscale", Context.MODE_PRIVATE)
 
     fun shouldOffer(context: Context) =
-        Build.VERSION.SDK_INT >= 35 && !preferences(context).contains(ENABLED)
+        !galaxy && Build.VERSION.SDK_INT >= 35 && !preferences(context).contains(ENABLED)
 
     fun hasAccess(context: Context) = Build.VERSION.SDK_INT >= 35 && safely {
         context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
@@ -46,7 +46,7 @@ internal object SoftGrayscale {
     }
 
     fun configure(context: Context, enabled: Boolean): Boolean {
-        if (Build.VERSION.SDK_INT < 35) return false
+        if (galaxy || Build.VERSION.SDK_INT < 35) return false
         preferences(context).edit().putBoolean(ENABLED, enabled).apply()
         return sync(context, setup = enabled)
     }
@@ -57,7 +57,7 @@ internal object SoftGrayscale {
     private enum class Change { Sync, Start }
 
     fun started(context: Context) {
-        if (Build.VERSION.SDK_INT < 35 || !preferences(context).getBoolean(ENABLED, false)) return
+        if (!galaxy && (Build.VERSION.SDK_INT < 35 || !preferences(context).getBoolean(ENABLED, false))) return
         sync(context, setup = false, change = Change.Start)
     }
 
@@ -68,18 +68,22 @@ internal object SoftGrayscale {
     const val STOP_TEXT = "Grayscale stop"
     private const val CHANNEL = "grayscale_routines"
     private const val SENT_START = "routine_started"
+    fun routineChannel(context: Context): String {
+        val channel = NotificationChannel(CHANNEL, "Grayscale routines", NotificationManager.IMPORTANCE_LOW)
+        channel.setSound(null, null)
+        channel.enableVibration(false)
+        channel.setShowBadge(false)
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        return CHANNEL
+    }
+
     private fun signalRoutine(context: Context, active: Boolean) {
-        if (!galaxy) return
         val prefs = preferences(context)
         if (prefs.getBoolean(SENT_START, false) == active) return
         safely {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (!manager.areNotificationsEnabled()) return@safely false
-            val channel = NotificationChannel(CHANNEL, "Grayscale routines", NotificationManager.IMPORTANCE_LOW)
-            channel.setSound(null, null)
-            channel.enableVibration(false)
-            channel.setShowBadge(false)
-            manager.createNotificationChannel(channel)
+            routineChannel(context)
             if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE)
                 return@safely false
             val notice = Notification.Builder(context, CHANNEL)
@@ -98,19 +102,33 @@ internal object SoftGrayscale {
     }
 
     private fun sync(context: Context, setup: Boolean, change: Change = Change.Sync): Boolean {
-        if (Build.VERSION.SDK_INT < 35) return false
         val prefs = preferences(context)
+        if (galaxy) {
+            val session = SoftBlocker.activeTest() ?: SoftStore(context).read()
+            val active = session.active(SystemClock.elapsedRealtime())
+            // Retire the previous app-owned mode after an update. Signals never depend on it.
+            if (Build.VERSION.SDK_INT >= 35 && prefs.contains(RULE) && hasAccess(context)) {
+                safely {
+                    Api35.apply(context, context.getSystemService(NotificationManager::class.java),
+                        false, false, Change.Sync, session)
+                }
+            }
+            val pending = prefs.getBoolean(SENT_START, false)
+            signalRoutine(context, active)
+            if (active || pending) safely {
+                AlarmReceiver.scheduleGrayscaleExpiry(context, if (active) session.timer.elapsedEnd else Long.MAX_VALUE)
+                true
+            }
+            return false // No Android mode switch on Galaxy.
+        }
+        if (Build.VERSION.SDK_INT < 35) return false
         val enabled = prefs.getBoolean(ENABLED, false)
-        if (!enabled && !prefs.contains(RULE) && !prefs.getBoolean(SENT_START, false)) return false
+        if (!enabled && !prefs.contains(RULE)) return false
         val session = SoftBlocker.activeTest() ?: SoftStore(context).read()
-        val active = enabled && session.active(SystemClock.elapsedRealtime())
-        if (!active) signalRoutine(context, false)
         return safely {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (!manager.isNotificationPolicyAccessGranted) return@safely false
-            val ready = Api35.apply(context, manager, enabled, setup, change, session)
-            if (active) signalRoutine(context, ready)
-            ready
+            Api35.apply(context, manager, enabled, setup, change, session)
         }
     }
 

@@ -82,11 +82,12 @@ class SoftGrayscaleTest {
         fun signal() = manager.activeNotifications.singleOrNull {
             it.notification.channelId == "grayscale_routines"
         }?.notification?.extras?.getString(Notification.EXTRA_TEXT)
-        enable()
+        assertFalse(SoftGrayscale.shouldOffer(app))
+        assertFalse(SoftGrayscale.hasAccess(app))
         assertNull(signal())
         store.start(5 * Rule.MINUTE, emptySet(), emptySet(), false, true, false)
         SoftGrayscale.started(app)
-        assertEquals(Condition.SOURCE_USER_ACTION, ModeNotifications.last!!.source)
+        assertFalse(SoftGrayscale.hasAccess(app))
         assertEquals("Grayscale start", signal())
         manager.cancelAll()
         SoftGrayscale.sync(app)
@@ -99,9 +100,9 @@ class SoftGrayscaleTest {
         assertNull(signal())
     }
 
-    @Test fun galaxyStopsOnSwitchOffAndEarlyTestEnd() {
+    @Test fun galaxyStopsAtEarlyTestEndDespiteOldOptOut() {
+        SoftGrayscale.configure(app, false)
         ShadowBuild.setManufacturer("Samsung")
-        enable()
         val controller = Robolectric.buildService(SoftBlocker::class.java).create()
         try {
             controller.get().onServiceConnected()
@@ -110,15 +111,36 @@ class SoftGrayscaleTest {
                 it.notification.channelId == "grayscale_routines"
             }.notification.extras.getString(Notification.EXTRA_TEXT)
             assertEquals("Grayscale start", signal())
-            SoftGrayscale.configure(app, false)
-            assertEquals("Grayscale stop", signal())
-            enable()
-            assertEquals("Grayscale start", signal())
             SoftBlocker.endTest()
             assertEquals("Grayscale stop", signal())
         } finally {
             controller.destroy()
         }
+    }
+
+    @Test fun galaxyRetiresOldModeWithoutLosingRoutineSignals() {
+        enable()
+        store.start(5 * Rule.MINUTE, emptySet(), emptySet(), false, true, false)
+        SoftGrayscale.started(app)
+        assertActive(true)
+        ShadowBuild.setManufacturer("Samsung")
+        assertFalse(SoftGrayscale.sync(app))
+        assertActive(false)
+        assertTrue(manager.activeNotifications.any { it.id == 89 })
+        assertTrue(shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.any {
+            it.triggerAtMs == store.read().timer.elapsedEnd
+        })
+    }
+
+    @Test fun galaxyRetriesAfterNotificationsAreAllowed() {
+        ShadowBuild.setManufacturer("Samsung")
+        shadowOf(manager).setNotificationsEnabled(false)
+        store.start(5 * Rule.MINUTE, emptySet(), emptySet(), false, true, false)
+        SoftGrayscale.started(app)
+        assertFalse(manager.activeNotifications.any { it.id == 89 })
+        shadowOf(manager).setNotificationsEnabled(true)
+        SoftGrayscale.sync(app)
+        assertTrue(manager.activeNotifications.any { it.id == 89 })
     }
 
     @Test fun permissionAndOptInAreIndependent() {

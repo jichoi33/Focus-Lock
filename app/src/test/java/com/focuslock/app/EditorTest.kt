@@ -23,18 +23,16 @@ class EditorTest {
         ui.waitForIdle()
     }
 
-    @Test fun galaxyGuideWorksForExistingUsersWithoutChangingTheSwitch() {
+    @Test fun galaxyGuideReplacesTheModeSwitch() {
         org.robolectric.shadows.ShadowBuild.setManufacturer("Samsung")
         ui.runOnIdle { ui.activity.sheet = Sheet.Settings }
-        ui.onNodeWithText("Grayscale triggers").assertIsOff().performClick()
-        ui.onNodeWithText("Enable grayscale triggers?").assertExists()
-        ui.onNodeWithText("Create two routines yourself in Samsung", substring = true).assertExists()
-        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText("Grayscale triggers").assertDoesNotExist()
+        ui.onNodeWithText("Soft Lock grayscale").assertDoesNotExist()
         ui.onNodeWithText("Samsung routine setup").performClick()
         ui.onNodeWithText("Grayscale start", substring = true).assertExists()
         ui.onNodeWithText("Grayscale stop", substring = true).assertExists()
         ui.onNodeWithText("Got it").performClick()
-        ui.onNodeWithText("Grayscale triggers").assertIsOff()
+        ui.onNodeWithText("Samsung routine setup").assertExists()
     }
 
     @Test fun otherPhonesDoNotShowSamsungInstructions() {

@@ -41,11 +41,12 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
                 ActionRow("Emergency breaks", icon = "Clock", value = if (b.enabled) "${b.limit} per day" else "Off") {
                     activity.sheet = Sheet.Breaks
                 }
-                if (Build.VERSION.SDK_INT >= 35) {
+                if (SoftGrayscale.galaxy) {
                     SettingsDivider()
-                    SwitchRow(if (SoftGrayscale.galaxy) "Grayscale triggers" else "Soft Lock grayscale",
-                        activity.grayscale, activity::toggleGrayscale, icon = "Contrast")
-                    if (SoftGrayscale.galaxy) GalaxyRoutineGuide()
+                    GalaxyRoutineGuide(activity)
+                } else if (Build.VERSION.SDK_INT >= 35) {
+                    SettingsDivider()
+                    SwitchRow("Soft Lock grayscale", activity.grayscale, activity::toggleGrayscale, icon = "Contrast")
                 }
                 SettingsDivider()
                 ActionRow("Schedule reminders", icon = "Calendar", onClick = activity::openScheduleReminderSettings)
@@ -84,10 +85,10 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
 }
 
 @Composable
-private fun GalaxyRoutineGuide() {
+private fun GalaxyRoutineGuide(activity: MainActivity) {
     var open by rememberSaveable { mutableStateOf(false) }
     ActionRow("Samsung routine setup", icon = "List",
-        description = "This switch sends notifications. Create two routines yourself to control screen color.") {
+        description = "Want grayscale during Soft Lock? Set up two optional routines.") {
         open = true
     }
     if (!open) return
@@ -97,14 +98,15 @@ private fun GalaxyRoutineGuide() {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Open Samsung Modes and Routines → Routines → +. Create two routines. Focus Lock cannot create or verify them for you.")
-                Text("For each routine, choose Notification received, select Focus Lock and enter the exact text below.")
+                Text("Focus Lock automatically sends silent notifications when Soft Lock starts and ends. To switch screen colors, create two routines in Samsung Modes and Routines → Routines → +.")
+                Text("For each routine, set If → Notification received → Focus Lock → Specific keyword. Enter the text shown, choose the matching Then action and save.")
                 Text("1. “${SoftGrayscale.START_TEXT}” → Turn grayscale on", style = MaterialTheme.typography.titleSmall)
                 Text("2. “${SoftGrayscale.STOP_TEXT}” → Turn grayscale off", style = MaterialTheme.typography.titleSmall)
                 Text("Keep Focus Lock notifications and the Grayscale routines channel enabled. Try a 1-minute test and check both transitions.")
                 Caption("If your phone has no grayscale action, this setup is unavailable. The stop routine turns grayscale off even if it was on before Soft Lock.")
             }
         },
+        dismissButton = { TextButton(onClick = activity::openRoutineNotifications) { Text("Notifications") } },
         confirmButton = { TextButton(onClick = { open = false }) { Text("Got it") } }
     )
 }
