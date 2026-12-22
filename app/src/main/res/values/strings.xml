@@ -1,7 +1,5 @@
 <resources>
     <string name="app_name">Focus Lock</string>
-    <bool name="supports_grayscale">false</bool>
-    <string name="grayscale_mode">Soft Lock grayscale</string>
     <string name="completion_message">You did it!</string>
     <string name="admin_desc">Reapplies the Android screen lock until the focus session ends.</string>
     <string name="soft_accessibility_summary">Blocks selected apps and websites during Soft Lock.</string>

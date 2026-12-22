@@ -41,21 +41,7 @@
 2. Choose a mode. For **Soft Lock**, set your Blocklist or Allowlist and enable the Focus Lock accessibility service. For **Hard Lock**, set a PIN, pattern or password and grant device admin access. Schedules also need **Alarms & reminders**.
 3. Try **Settings → 1-minute test** before a long session. Tap **Edit time** to set the duration, then review the end time before starting.
 
-**Grayscale** is optional. On Galaxy, Soft Lock includes routine keywords in the timer and completion notifications. No Do Not Disturb access is needed. On other Android 15+ phones, **Settings → Soft Lock grayscale** requests a system display effect with Do Not Disturb access. Support varies.
-
-<details>
-<summary>Set up grayscale on Galaxy</summary>
-
-Open **Settings → Samsung Modes** in Focus Lock. In Samsung **Modes and Routines → Modes**, create a custom mode with **Grayscale** enabled. Then create two routines. For each, choose **Notification received**, select **Focus Lock**, and filter by the exact keyword below.
-
-| Notification text | Action |
-|---|---|
-| `Soft Lock started` | Turn the custom mode on |
-| `Soft Lock ended` | Turn the custom mode off |
-
-Use the mode action because Samsung may disable Grayscale directly for notification triggers. Keep **Soft Lock**, **Session completion** and **Grayscale routines** notifications enabled. Tests and disabled timer or completion channels may need a separate silent alert. Try a 1-minute test and check both transitions. If upgrading from v1.10.72 or earlier, replace the two notification keywords in your existing routines.
-
-</details>
+**Focus tip** — Try grayscale in your phone’s settings. Muted colors may make apps less distracting. Focus Lock leaves your display settings unchanged.
 
 **During Soft Lock**, you can enable existing Hard Lock schedules. You cannot disable, change, delete or create schedules until Soft Lock ends, even during a break.
 

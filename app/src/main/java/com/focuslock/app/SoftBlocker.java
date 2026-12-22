@@ -200,7 +200,6 @@ public final class SoftBlocker extends AccessibilityService {
         if (test != null && !test.active(SystemClock.elapsedRealtime())) test = null;
         session = test == null ? store.read() : test;
         awaitingSoftExpiry = session.active(SystemClock.elapsedRealtime());
-        SoftGrayscale.sync(this);
         String currentSession = store.sessionId();
         if (!currentSession.equals(sessionKey)) geminiWindows.clear();
         sessionKey = currentSession;
@@ -299,10 +298,7 @@ public final class SoftBlocker extends AccessibilityService {
                 SessionUninstallPolicy.reconcile(this, new FocusStore(this).state(clock), session, clock);
             }
         }
-        if (!softActive && awaitingSoftExpiry) {
-            awaitingSoftExpiry = false;
-            SoftGrayscale.sync(this);
-        }
+        if (!softActive) awaitingSoftExpiry = false;
         if (softActive && ((breakUntil > 0 && breakUntil <= now)
                 || now >= breakReset || System.currentTimeMillis() >= noticeMidnight)) {
             refreshBreakStatus();
@@ -610,7 +606,6 @@ public final class SoftBlocker extends AccessibilityService {
         test = null;
         if (connected != this) return;
         connected = null;
-        SoftGrayscale.sync(this);
         LockNotifications.hideSoft(this);
         checkRecovery(this);
         hideCover();

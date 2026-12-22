@@ -5,9 +5,6 @@
 
 package com.focuslock.app
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.os.Build
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -43,19 +40,17 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
                 ActionRow("Emergency breaks", icon = "Clock", value = if (b.enabled) "${b.limit} per day" else "Off") {
                     activity.sheet = Sheet.Breaks
                 }
-                if (SoftGrayscale.galaxy) {
-                    SettingsDivider()
-                    GalaxyRoutineGuide(activity)
-                } else if (Build.VERSION.SDK_INT >= 35) {
-                    SettingsDivider()
-                    SwitchRow("Soft Lock grayscale", activity.grayscale, activity::toggleGrayscale, icon = "Contrast")
-                }
                 SettingsDivider()
                 ActionRow("Schedule reminders", icon = "Calendar", onClick = activity::openScheduleReminderSettings)
                 state.notificationSetup?.let { missing ->
                     SettingsDivider()
                     ActionRow(missing.label, icon = "Lock") { activity.openNotificationSetup(missing) }
                 }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Symbol("Contrast", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Caption("Try grayscale in your phone’s settings. Muted colors may make apps less distracting.")
             }
             Caption("Celebrations")
             SettingsGroup {
@@ -82,57 +77,6 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
                     ActionRow("Accessibility setup help") { activity.sheet = Sheet.AccessibilityHelp }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun GalaxyRoutineGuide(activity: MainActivity) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    ActionRow("Samsung Modes", icon = "Contrast",
-        description = "Link Soft Lock to a mode for grayscale or other settings.") {
-        open = true
-    }
-    if (!open) return
-    AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text("Samsung Modes") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("1. Choose a mode", style = MaterialTheme.typography.titleMedium)
-                Text("In Modes and Routines, create a custom mode. Add Grayscale or any settings you want during Soft Lock.")
-                Text("2. Create two routines", style = MaterialTheme.typography.titleMedium)
-                Text("For each routine, choose If → Notification received → Focus Lock → Specific keyword. Copy a phrase below. Under Then, turn your mode on or off.")
-                RoutineKeyword(activity, SoftGrayscale.START_TEXT, "Turn mode on")
-                RoutineKeyword(activity, SoftGrayscale.STOP_TEXT, "Turn mode off")
-                Caption("Allow Focus Lock notifications, then try a 1-minute test. Keep the mode actions in your routines and update both keywords if you used an older version.")
-            }
-        },
-        dismissButton = { TextButton(onClick = activity::openRoutineNotifications) { Text("Notifications") } },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("Got it") } }
-    )
-}
-
-@Composable
-private fun RoutineKeyword(activity: MainActivity, keyword: String, action: String) {
-    Surface(
-        onClick = {
-            activity.getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText("Focus Lock", keyword))
-            if (Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(
-                activity, "Keyword copied", android.widget.Toast.LENGTH_SHORT).show()
-        },
-        shape = FocusDesign.card,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest
-    ) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(keyword, style = MaterialTheme.typography.titleSmall)
-                Caption(action)
-            }
-            Text("Copy", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

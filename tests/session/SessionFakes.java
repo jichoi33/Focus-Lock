@@ -58,7 +58,6 @@ final class SoftBlocker {
 
 final class LockNotifications {
     static int modes;
-    static void showSoftCompletion(Context context, int pending) { modes = pending; }
     static void showCompletion(Context context, int pending) { modes = pending; }
     static void hideCompletion(Context context) { modes = 0; }
 }

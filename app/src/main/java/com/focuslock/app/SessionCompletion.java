@@ -175,7 +175,6 @@ final class SessionCompletion {
     private void record(SharedPreferences.Editor edit, int mode) {
         int next = pending() | mode;
         edit.putInt(PENDING, next).apply();
-        if (mode == SOFT) LockNotifications.showSoftCompletion(context, next);
-        else LockNotifications.showCompletion(context, next);
+        LockNotifications.showCompletion(context, next);
     }
 }

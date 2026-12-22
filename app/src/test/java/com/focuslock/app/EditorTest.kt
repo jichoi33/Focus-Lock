@@ -23,27 +23,12 @@ class EditorTest {
         ui.waitForIdle()
     }
 
-    @Test fun galaxyGuideReplacesTheModeSwitch() {
+    @Test fun grayscaleIsOnlyAQuietTip() {
         org.robolectric.shadows.ShadowBuild.setManufacturer("Samsung")
         ui.runOnIdle { ui.activity.sheet = Sheet.Settings }
-        ui.onNodeWithText("Grayscale triggers").assertDoesNotExist()
-        ui.onNodeWithText("Soft Lock grayscale").assertDoesNotExist()
-        ui.onNodeWithText("Samsung Modes").performClick()
-        for (keyword in listOf("Soft Lock started", "Soft Lock ended")) {
-            ui.onNodeWithText(keyword).performScrollTo().performClick()
-            val clipboard = ui.activity.getSystemService(android.content.ClipboardManager::class.java)
-            assertEquals(keyword, clipboard.primaryClip!!.getItemAt(0).text.toString())
-        }
-        ui.onNodeWithText("Got it").performClick()
-        ui.onNodeWithText("Samsung Modes").assertExists()
-    }
-
-    @Test fun otherPhonesDoNotShowSamsungInstructions() {
-        org.robolectric.shadows.ShadowBuild.setManufacturer("Google")
-        ui.runOnIdle { ui.activity.sheet = Sheet.Settings }
+        ui.onNodeWithText("Try grayscale", substring = true).assertExists().assertHasNoClickAction()
         ui.onNodeWithText("Samsung Modes").assertDoesNotExist()
-        ui.onNodeWithText("Soft Lock grayscale").performClick()
-        ui.onNodeWithText("Support varies by phone", substring = true).assertExists()
+        ui.onNodeWithText("Soft Lock grayscale").assertDoesNotExist()
     }
 
     @Test fun durationUsesFiveMinuteStepsAndNeverZero() {
