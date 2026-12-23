@@ -29,6 +29,26 @@ private fun SettingsDivider() {
 }
 
 @Composable
+private fun IncomingSettings(activity: MainActivity) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    ActionRow("Incoming calls & texts", icon = "Lock") { open = true }
+    if (open) FocusDialog("Incoming calls & texts", { open = false }) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Caption("During Hard Lock, answer incoming calls on the lock screen. Text previews follow your phone’s notification settings. Phone and Messages stay locked.")
+            Caption("For receive-only access, disable lock screen replies in your phone’s settings if available.")
+            SettingsGroup {
+                ActionRow("Lock screen", onClick = activity::openLockScreenSettings)
+                SettingsDivider()
+                ActionRow("Phone notifications") { activity.openIncomingNotifications(true) }
+                SettingsDivider()
+                ActionRow("Message notifications") { activity.openIncomingNotifications(false) }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close: () -> Unit) {
     val height = dialogBodyHeight()
     FocusDialog("Settings", close) {
@@ -42,6 +62,10 @@ internal fun SettingsDialog(activity: MainActivity, state: FocusSnapshot, close:
                 }
                 SettingsDivider()
                 ActionRow("Schedule reminders", icon = "Calendar", onClick = activity::openScheduleReminderSettings)
+                if (activity.mode == FocusMode.Hard) {
+                    SettingsDivider()
+                    IncomingSettings(activity)
+                }
                 state.notificationSetup?.let { missing ->
                     SettingsDivider()
                     ActionRow(missing.label, icon = "Lock") { activity.openNotificationSetup(missing) }

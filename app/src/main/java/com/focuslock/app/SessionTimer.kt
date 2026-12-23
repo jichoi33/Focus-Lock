@@ -97,8 +97,20 @@ internal fun SessionTimer(
 }
 
 @Composable
+internal fun remainingTimeLabel(end: Long): String {
+    val time by produceState(initialValue = SystemClock.elapsedRealtime(), end) {
+        value = SystemClock.elapsedRealtime()
+        while (value < end) {
+            delay((end - value - 1) % 1000 + 1)
+            value = SystemClock.elapsedRealtime()
+        }
+    }
+    return DurationLabels.remaining(end - time)
+}
+
+@Composable
 internal fun RunningTimer(
-    title: String?, end: Long, detail: String?, showCountdown: Boolean = true,
+    title: String?, end: Long, detail: String?,
     paused: Boolean = false, warning: Boolean = false,
     controls: @Composable ColumnScope.() -> Unit
 ) {
@@ -109,16 +121,7 @@ internal fun RunningTimer(
             else -> MaterialTheme.colorScheme.onSurface
         }
         if (title != null) Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, color = ink)
-        if (showCountdown) {
-            val time by produceState(initialValue = SystemClock.elapsedRealtime(), end) {
-                value = SystemClock.elapsedRealtime()
-                while (value < end) {
-                    delay((end - value - 1) % 1000 + 1)
-                    value = SystemClock.elapsedRealtime()
-                }
-            }
-            TimerValue(DurationLabels.remaining(end - time), size = 64, centered = true, accentSeconds = true, ink = ink, ticking = true)
-        }
+        TimerValue(remainingTimeLabel(end), size = 64, centered = true, accentSeconds = true, ink = ink, ticking = true)
         if (detail != null) Text(detail, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }, controls = controls)

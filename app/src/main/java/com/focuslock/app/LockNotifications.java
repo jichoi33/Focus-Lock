@@ -79,8 +79,15 @@ final class LockNotifications {
         if (end > 0) {
             builder.setWhen(end).setUsesChronometer(true).setChronometerCountDown(true);
             if (!soft) {
-                builder.setContentText(ClockLabels.deadline(end, System.currentTimeMillis(),
-                        ClockLabels.is24Hour(context), "Unlocks"));
+                // Some lock screens omit the system header timer. Keep a live timer in the body.
+                android.widget.RemoteViews body = new android.widget.RemoteViews(
+                        context.getPackageName(), R.layout.hard_countdown);
+                long base = SystemClock.elapsedRealtime() + Math.max(0L, end - System.currentTimeMillis());
+                body.setTextViewText(R.id.lock_title, title);
+                body.setChronometerCountDown(R.id.lock_remaining, true);
+                body.setChronometer(R.id.lock_remaining, base, null, true);
+                builder.setStyle(new Notification.DecoratedCustomViewStyle())
+                        .setCustomContentView(body).setCustomBigContentView(body);
             }
         }
         return builder;

@@ -477,6 +477,23 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    internal fun openIncomingNotifications(phone: Boolean) {
+        try {
+            val target = if (phone) getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage
+                else android.provider.Telephony.Sms.getDefaultSmsPackage(this)
+            if (!target.isNullOrBlank()) {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, target))
+                return
+            }
+        } catch (_: ActivityNotFoundException) {
+            // Some devices only provide a shared notification settings screen.
+        } catch (_: SecurityException) {
+            notify("Notification settings are restricted on this device.")
+            return
+        }
+        openSettings("android.settings.ALL_APPS_NOTIFICATION_SETTINGS")
+    }
+
     internal fun openLockScreenSettings() {
         try {
             startActivity(Intent("android.settings.LOCK_SCREEN_SETTINGS"))

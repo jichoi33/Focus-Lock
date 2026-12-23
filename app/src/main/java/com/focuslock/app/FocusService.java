@@ -190,7 +190,7 @@ public final class FocusService extends Service {
         String token = quick == null ? null : quick.extensionToken();
         if (pendingExtension != null && !pendingExtension.current(token, clock.elapsed)) pendingExtension = null;
         long release = testing ? end : state.releaseAfter(end, clock.wall, ZoneId.systemDefault()).end;
-        updateNotice(release, token, testing);
+        updateNotice(release == 0 ? end : release, token, testing, release == 0);
         if (wasWaiting && completion.pending() != 0) LockNotifications.showCompletion(this, completion.pending());
         if (!enforce()) {
             completion.cancelHard();
@@ -277,15 +277,16 @@ public final class FocusService extends Service {
                 : "No scheduled unlock in the preview window";
     }
 
-    private void updateNotice(long end, String token, boolean testing) {
-        String label = unlockLabel(pendingExtension == null ? end : pendingExtension.unlock,
+    private void updateNotice(long end, String token, boolean testing, boolean currentOnly) {
+        String title = testing ? "Hard Lock test" : currentOnly ? "Current Hard Lock" : "Hard Lock";
+        String label = pendingExtension == null ? "" : unlockLabel(pendingExtension.unlock,
                 System.currentTimeMillis(), ClockLabels.is24Hour(this));
-        String key = end / 1000 + "/" + token + "/" + testing + "/" + label
+        String key = end / 1000 + "/" + token + "/" + title + "/" + label
                 + (pendingExtension == null ? "" : confirmationId);
         if (key.equals(noticeKey)) return;
         noticeKey = key;
         notifications.cancel(AlarmReceiver.SCHEDULE_NOTICE_ID);
-        publish(NOTIFICATION_ID, notification(testing ? "Hard Lock test" : "Hard Lock", end, token, testing));
+        publish(NOTIFICATION_ID, notification(title, end, token, testing));
     }
 
     private void publish(int id, Notification notification) {
@@ -312,7 +313,6 @@ public final class FocusService extends Service {
                     .addAction(action("Extend", CONFIRM, 26, confirmationId));
         } else {
             builder = LockNotifications.timer(this, CHANNEL, title, end, false);
-            if (end == 0 && "Hard Lock".equals(title)) builder.setContentText("No scheduled unlock in the preview window");
             if (testing) builder.addAction(action("End test", END_TEST, 24, null));
             if (token != null) builder.addAction(action(EXTEND_LABEL, EXTEND, 22, token));
         }

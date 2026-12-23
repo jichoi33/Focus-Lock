@@ -244,9 +244,8 @@ private fun HardWorkspace(activity: MainActivity, state: FocusSnapshot) {
         val release = remember(state.hard, now) { activity.releaseAfter(state.hard, state.hard.activeEnd(), now) }
         val countdownEnd = if (onlyTest || release.end == 0L) state.hardEndElapsed
             else state.hardEndElapsed + (release.end - state.hard.activeEnd())
-        val unlock = if (release.end == 0L) "No upcoming unlock shown"
-            else ClockLabels.deadline(release.end, now, activity.use24Hour, "Unlocks")
-        RunningTimer(title, countdownEnd, unlock, showCountdown = onlyTest || release.end != 0L,
+        val detail = if (!onlyTest && release.end == 0L) "Current session only" else null
+        RunningTimer(title, countdownEnd, detail,
             warning = !onlyTest && !state.hardEnforced) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                 if (onlyTest) TextButton(onClick = { activity.hardAction(FocusService.END_TEST) }) { Text("End test") }
@@ -283,7 +282,10 @@ internal fun ScheduleList(activity: MainActivity, state: FocusSnapshot, close: (
     val nextByRule = remember(state.hard) {
         state.hard.upcoming.groupBy { it.rule.id }.mapValues { (_, windows) -> windows.minBy { it.start } }
     }
-    val activeIds = state.hard.active.map { it.rule.id }.toSet()
+    val activeEnds = state.hard.active.associate {
+        it.rule.id to (state.hardEndElapsed + (it.end - state.hard.activeEnd()))
+    }
+    val activeIds = activeEnds.keys
     val enforced = state.hardEnforced && state.admin && state.secure
     // Re-sort on the next visit, never move a switch under the user's finger.
     val order = remember {
@@ -318,7 +320,7 @@ internal fun ScheduleList(activity: MainActivity, state: FocusSnapshot, close: (
             }
             scheduled.forEachIndexed { index, rule ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ScheduleCard(activity, rule, rule.id in activeIds, enforced, changesAllowed,
+                ScheduleCard(activity, rule, activeEnds[rule.id], enforced, changesAllowed,
                     { activity.editSchedule(rule) }, { activity.toggleSchedule(rule) }, { activity.deleteSchedule(rule) })
             }
         }
@@ -339,15 +341,16 @@ private fun BreakRow(activity: MainActivity, state: FocusSnapshot) {
 }
 
 @Composable
-private fun ScheduleCard(activity: MainActivity, rule: Rule, active: Boolean, enforced: Boolean, changesAllowed: Boolean,
+private fun ScheduleCard(activity: MainActivity, rule: Rule, activeEnd: Long?, enforced: Boolean, changesAllowed: Boolean,
                          onEdit: () -> Unit, onToggle: () -> Unit, onDelete: () -> Unit) {
+    val active = activeEnd != null
     val ended = !rule.repeats() && rule.to <= System.currentTimeMillis()
     val colors = MaterialTheme.colorScheme
     val edit = if (active || !changesAllowed) Modifier else Modifier.clickable(onClickLabel = "Edit schedule", onClick = onEdit)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).then(edit).padding(vertical = 14.dp, horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val time = if (rule.repeats()) {
+            val time = if (activeEnd != null) "${remainingTimeLabel(activeEnd)} left" else if (rule.repeats()) {
                 "${activity.timeLabel(rule.startMinute)} – ${activity.timeLabel(rule.repeatEndMinute())}"
             } else activity.dateLabel(rule.from)
             Text(time, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,

@@ -92,4 +92,26 @@ class ScheduleToggleTest {
         ui.onNodeWithText("Cancel").performClick()
         assertFalse(store.rules().single { it.id == off.id }.enabled)
     }
+
+    @Test fun hardLockOffersNotificationSettingsForIncomingCallsAndTexts() {
+        ui.onNodeWithText(FocusMode.Hard.label).performClick()
+        ui.waitForIdle()
+        ui.runOnIdle {
+            ui.activity.sheet = Sheet.Settings
+        }
+        ui.onNodeWithText("Incoming calls & texts").performClick()
+        ui.onNodeWithText("Phone notifications").assertIsDisplayed()
+        ui.onNodeWithText("Message notifications").assertIsDisplayed()
+    }
+
+    @Test fun activeScheduleShowsRemainingTime() {
+        val now = System.currentTimeMillis()
+        val rule = Rule().apply { from = now - Rule.MINUTE; to = now + 28_925_000L }
+        ui.runOnIdle {
+            FocusStore(ui.activity).write(listOf(rule))
+            setupPermissions()
+            ui.activity.openSchedules()
+        }
+        ui.onNodeWithText("08:02:", substring = true).assertIsDisplayed()
+    }
 }

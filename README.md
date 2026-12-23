@@ -54,7 +54,7 @@
 - **Breaks** keep the timer running. Choose **Settings → Emergency breaks → Blocked during breaks**. During Soft Lock, you can add apps but cannot remove them. Additions apply immediately, including during a break. Your usual rules resume afterward. Breaks refill at midnight.
 - **Website rules** cover a domain and its subdomains in supported browsers. A page link such as `youtube.com/shorts` blocks the whole domain.
 - **Accessibility** may require **App info → Allow restricted settings** on sideloaded installations. If you see **Blocking paused**, reconnect the service. Check your Android Settings rule before starting a session.
-- **Hard Lock** also applies during calls. Android handles emergency calls from the lock screen. Device restrictions, revoked permissions or force-stopping the app can interrupt enforcement.
+- **Hard Lock** shows time remaining for instant and scheduled locks. Answer incoming calls and view permitted text notifications on the Android lock screen. Phone and Messages stay locked. Android controls previews, quick replies and emergency calls. Device restrictions, revoked permissions or force-stopping the app can interrupt enforcement.
 
 </details>
 
