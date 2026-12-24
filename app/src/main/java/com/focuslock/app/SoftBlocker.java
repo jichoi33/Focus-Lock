@@ -90,8 +90,6 @@ public final class SoftBlocker extends AccessibilityService {
 
     static void refreshHardStatus() {
         if (connected != null && connected.session != null && connected.session.active(SystemClock.elapsedRealtime())) {
-            // Clear any existing cover immediately when Hard Lock hands control to the keyguard.
-            if (FocusService.hardEnforcedUntil > SystemClock.elapsedRealtime()) connected.hideCover();
             connected.updateNotice();
         }
     }

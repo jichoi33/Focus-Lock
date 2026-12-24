@@ -93,15 +93,14 @@ class ScheduleToggleTest {
         assertFalse(store.rules().single { it.id == off.id }.enabled)
     }
 
-    @Test fun hardLockOffersNotificationSettingsForIncomingCallsAndTexts() {
+    @Test fun hardLockSettingsKeepScheduleRemindersWithoutCallSetup() {
         ui.onNodeWithText(FocusMode.Hard.label).performClick()
         ui.waitForIdle()
         ui.runOnIdle {
             ui.activity.sheet = Sheet.Settings
         }
-        ui.onNodeWithText("Incoming calls & texts").performClick()
-        ui.onNodeWithText("Phone notifications").assertIsDisplayed()
-        ui.onNodeWithText("Message notifications").assertIsDisplayed()
+        ui.onNodeWithText("Schedule reminders").assertIsDisplayed()
+        ui.onNodeWithText("Incoming calls & texts").assertDoesNotExist()
     }
 
     @Test fun activeScheduleShowsRemainingTime() {
